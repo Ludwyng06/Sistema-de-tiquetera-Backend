@@ -98,4 +98,18 @@ export class UsersController {
   remove(@Param('id') id: string) {
     return this.usersService.remove(id);
   }
+
+  @Public()
+  @Get('exists/usuario/:usuario')
+  async checkUsernameExists(@Param('usuario') usuario: string) {
+    const user = await this.usersService.findByUsername(usuario);
+    return { exists: !!user };
+  }
+
+  @Public()
+  @Get('exists/nombre/:nombre')
+  async checkNombreExists(@Param('nombre') nombre: string) {
+    const user = await this.usersService.findByNombre(nombre);
+    return { exists: !!user };
+  }
 } 

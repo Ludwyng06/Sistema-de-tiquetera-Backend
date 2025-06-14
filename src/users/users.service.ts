@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like } from 'typeorm';
+import { Repository, Like, ILike } from 'typeorm';
 import { User, UserRole } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -17,21 +17,21 @@ export class UsersService {
 
   async create(createUserDto: CreateUserDto) {
     this.logger.log(`Creando usuario: ${JSON.stringify(createUserDto)}`);
-    
-    // Generar hash de la contraseña
-    const hash = await bcrypt.hash(createUserDto.password, 10);
-    
-    // Crear usuario
+    // Validar que el nombre de usuario sea único
+    const existing = await this.usersRepository.findOne({ where: { usuario: createUserDto.usuario } });
+    if (existing) {
+      throw new BadRequestException('El nombre de usuario ya está en uso');
+    }
+    const hash = await bcrypt.hash(createUserDto.contrasena, 10);
     const user = this.usersRepository.create({
-      nombre: createUserDto.username, // Usar username como nombre si no se proporciona uno específico
-      usuario: createUserDto.username,
+      nombre: createUserDto.nombre,
+      usuario: createUserDto.usuario,
       contrasena: hash,
-      rol: this.getRoleEnum(createUserDto.role),
+      rol: UserRole.CLIENTE,
       cedula: createUserDto.cedula || null,
       pin: createUserDto.pin || null,
       activo: true
     });
-    
     this.logger.log(`Objeto usuario a guardar: ${JSON.stringify(user)}`);
     return this.usersRepository.save(user);
   }
@@ -85,7 +85,7 @@ export class UsersService {
     this.logger.log(`Buscando usuarios que coincidan con el nombre: ${name}`);
     const users = await this.usersRepository.find({
       where: {
-        nombre: Like(`%${name}%`)
+        nombre: ILike(`%${name}%`)
       }
     });
     this.logger.log(`Se encontraron ${users.length} usuarios que coinciden con la búsqueda`);
@@ -103,6 +103,17 @@ export class UsersService {
     });
     this.logger.log(`Se encontraron ${users.length} usuarios con el rol ${role}`);
     return users;
+  }
+
+  async findByNombre(nombre: string) {
+    this.logger.log(`Buscando usuario por nombre: ${nombre}`);
+    const user = await this.usersRepository.findOne({ where: { nombre: ILike(nombre) } });
+    if (user) {
+      this.logger.log(`Usuario encontrado: ${JSON.stringify(user)}`);
+    } else {
+      this.logger.error(`Usuario no encontrado con nombre: ${nombre}`);
+    }
+    return user;
   }
 
   async update(id: string, updateUserDto: UpdateUserDto) {

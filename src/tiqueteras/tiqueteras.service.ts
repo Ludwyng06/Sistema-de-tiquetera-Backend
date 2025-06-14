@@ -48,24 +48,11 @@ export class TiqueterasService {
     try {
       console.log('Iniciando creación de tiquetera:', JSON.stringify(createTiqueteraDto, null, 2));
       
-      // Buscar cliente por nombre usando búsqueda parcial
-      console.log('Buscando cliente con nombre similar a:', createTiqueteraDto.nombreCliente);
-      
-      // Asegurarse de que nombreCliente sea una cadena válida
-      if (!createTiqueteraDto.nombreCliente || typeof createTiqueteraDto.nombreCliente !== 'string') {
-        throw new BadRequestException('Nombre de cliente inválido o no proporcionado');
-      }
-
-      // Buscar cliente con coincidencia parcial
-      const cliente = await this.userRepository.findOne({
-        where: { nombre: Like(`%${createTiqueteraDto.nombreCliente.trim()}%`) }
-      });
-      
+      // Buscar cliente por ID
+      const cliente = await this.userRepository.findOne({ where: { id: createTiqueteraDto.cliente_id } });
       if (!cliente) {
-        console.log('No se encontró ningún cliente con el nombre:', createTiqueteraDto.nombreCliente);
-        throw new NotFoundException(`Usuario con nombre ${createTiqueteraDto.nombreCliente} no encontrado`);
+        throw new NotFoundException(`Usuario con id ${createTiqueteraDto.cliente_id} no encontrado`);
       }
-      
       console.log('Cliente encontrado:', cliente.id, cliente.nombre);
       
       // Validar saldoInicial
@@ -74,9 +61,9 @@ export class TiqueterasService {
         throw new BadRequestException('El saldo inicial debe ser un número positivo');
       }
 
-      // Validar precio
-      const precio = createTiqueteraDto.precio || 225000;
-      if (precio <= 0) {
+      // Validar price
+      const price = createTiqueteraDto.price || 225000;
+      if (price <= 0) {
         throw new BadRequestException('El precio debe ser un número positivo');
       }
 
@@ -102,7 +89,7 @@ export class TiqueterasService {
         pendientes: 0,
         activo: createTiqueteraDto.activa ?? true,
         estado: createTiqueteraDto.activa === false ? 'inactiva' : 'activa',
-        precio: precio,
+        price: price,
         fecha_vencimiento: fechaVencimiento
       };
       
@@ -117,7 +104,7 @@ export class TiqueterasService {
         
         try {
           const insertResult = await queryRunner.manager.query(
-            `INSERT INTO tiqueteras(cliente_id, saldo_inicial, saldo_disponible, total_asignado, usados, pendientes, activo, estado, precio, fecha_vencimiento)
+            `INSERT INTO tiqueteras(cliente_id, saldo_inicial, saldo_disponible, total_asignado, usados, pendientes, activo, estado, price, fecha_vencimiento)
              VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, 
             [
               datos.cliente_id, 
@@ -128,7 +115,7 @@ export class TiqueterasService {
               datos.pendientes,
               datos.activo,
               datos.estado,
-              datos.precio,
+              datos.price,
               datos.fecha_vencimiento
             ]
           );
@@ -144,7 +131,7 @@ export class TiqueterasService {
               tiqueteraId,
               saldoInicial,
               TipoMovimiento.CARGA,
-              'system',
+              null,
               'Carga inicial de tiquetera',
               0,
               saldoInicial

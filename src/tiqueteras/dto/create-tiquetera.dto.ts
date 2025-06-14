@@ -4,11 +4,11 @@ import { Type } from 'class-transformer';
 
 export class CreateTiqueteraDto {
   @ApiProperty({
-    example: 'Juan Pérez',
-    description: 'Nombre del cliente asociado a la tiquetera'
+    example: 'uuid-del-cliente',
+    description: 'ID del cliente asociado a la tiquetera'
   })
   @IsString()
-  nombreCliente: string;
+  cliente_id: string;
 
   @ApiProperty({
     example: 30,
@@ -26,7 +26,7 @@ export class CreateTiqueteraDto {
   })
   @IsNumber()
   @IsOptional()
-  precio?: number;
+  price?: number;
 
   @ApiProperty({
     example: '2023-12-31',

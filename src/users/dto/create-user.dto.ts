@@ -1,67 +1,28 @@
-import { IsString, IsOptional, IsEnum } from 'class-validator';
+import { IsString, IsOptional } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { UserRole } from '../entities/user.entity';
 
 export class CreateUserDto {
-  @ApiProperty({ example: 'jenser', description: 'Nombre de usuario único' })
+  @ApiProperty({ example: 'Marlene Garcia Muñoz', description: 'Nombre completo del cliente' })
   @IsString()
-  username: string;
+  nombre: string;
+
+  @ApiProperty({ example: 'marlen', description: 'Nombre de usuario único' })
+  @IsString()
+  usuario: string;
 
   @ApiProperty({ example: '1234', description: 'Contraseña del usuario' })
   @IsString()
-  password: string;
+  contrasena: string;
 
-  @ApiProperty({ 
-    example: 'admin', 
-    description: 'Rol del usuario (admin, cajero, mesero, cliente)',
-    enum: UserRole,
-    default: UserRole.CLIENTE 
-  })
+  @ApiProperty({ example: '123456789', description: 'Número de cédula o identificación' })
   @IsString()
-  role: string;
+  cedula: string;
 
-  @ApiProperty({ 
-    example: '123456789', 
-    description: 'Número de cédula o identificación (solo para clientes)',
-    required: false
-  })
-  @IsString()
-  @IsOptional()
-  cedula?: string;
-
-  @ApiProperty({ 
-    example: '1234', 
-    description: 'PIN de 4 dígitos (solo para clientes)',
-    required: false
-  })
+  @ApiProperty({ example: '4321', description: 'PIN de 4 dígitos para pedir comida (no para login)', required: false })
   @IsString()
   @IsOptional()
   pin?: string;
 
-  // Campos internos derivados
-  get nombre(): string {
-    return this.username;
-  }
-
-  get usuario(): string {
-    return this.username;
-  }
-
-  get contrasena(): string {
-    return this.password;
-  }
-
-  get rol(): UserRole {
-    switch(this.role?.toLowerCase()) {
-      case 'admin': 
-        return UserRole.ADMIN;
-      case 'cajero':
-        return UserRole.CAJERO;
-      case 'mesero':
-        return UserRole.MESERO;
-      case 'cliente':
-      default:
-        return UserRole.CLIENTE;
-    }
-  }
+  // El rol se fuerza a 'cliente' en el backend
+  readonly rol = 'cliente';
 } 
