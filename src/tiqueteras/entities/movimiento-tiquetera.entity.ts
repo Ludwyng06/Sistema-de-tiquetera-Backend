@@ -16,23 +16,24 @@ export class MovimientoTiquetera {
   @JoinColumn()
   tiquetera: Tiquetera;
 
-  @Column()
+  @Column({ nullable: true })
   tiquetera_id: string;
 
   @Column({
     type: 'enum',
     enum: TipoMovimiento,
-    enumName: 'tipo_movimiento'
+    enumName: 'tipo_movimiento',
+    nullable: true
   })
   tipo: TipoMovimiento;
 
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column('decimal', { precision: 10, scale: 2, nullable: true })
   monto: number;
 
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column('decimal', { precision: 10, scale: 2, nullable: true })
   saldoAnterior: number;
 
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column('decimal', { precision: 10, scale: 2, nullable: true })
   saldoNuevo: number;
 
   @Column({ nullable: true })

@@ -3,10 +3,10 @@ import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
-import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Public } from '../auth/public.decorator';
 import { ApiTags, ApiBearerAuth, ApiBody, ApiResponse, ApiOperation, ApiParam, ApiQuery } from '@nestjs/swagger';
+import { RolesGuard } from '../auth/roles.guard';
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -41,7 +41,7 @@ export class UsersController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'cajero')
+  @Roles('admin', 'cajero', 'mesero')
   @Get('search')
   @ApiOperation({ summary: 'Buscar usuarios por nombre' })
   @ApiQuery({ name: 'name', description: 'Nombre o parte del nombre a buscar', required: true })
@@ -51,13 +51,26 @@ export class UsersController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'cajero')
+  @Roles('admin', 'cajero', 'mesero')
   @Get('role/:role')
   @ApiOperation({ summary: 'Obtener usuarios por rol' })
   @ApiParam({ name: 'role', description: 'Rol de usuario (admin, cajero, mesero, cliente)' })
   @ApiResponse({ status: 200, description: 'Lista de usuarios con el rol especificado.' })
   findByRole(@Param('role') role: string) {
     return this.usersService.findByRole(role);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('search-by-pin')
+  @ApiOperation({ summary: 'Buscar usuario por PIN' })
+  @ApiQuery({ name: 'pin', description: 'PIN exacto del cliente', required: true })
+  async searchByPin(@Query('pin') pin: string) {
+    const user = await this.usersService.findByPin(pin);
+    if (user) {
+      return { resultado: `${user.pin} ${user.nombre}` };
+    } else {
+      return { mensaje: 'No se encontró usuario con ese PIN' };
+    }
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -111,5 +124,19 @@ export class UsersController {
   async checkNombreExists(@Param('nombre') nombre: string) {
     const user = await this.usersService.findByNombre(nombre);
     return { exists: !!user };
+  }
+
+  @Public()
+  @Get('exists/pin/:pin')
+  async checkPinExists(@Param('pin') pin: string) {
+    const user = await this.usersService.findByPin(pin);
+    return { exists: !!user };
+  }
+
+  @Public()
+  @Get('find-by-pin/:pin')
+  async findByPin(@Param('pin') pin: string) {
+    const user = await this.usersService.findByPin(pin);
+    return user || null;
   }
 } 

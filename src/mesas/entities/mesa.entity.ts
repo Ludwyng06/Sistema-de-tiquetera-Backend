@@ -1,44 +1,39 @@
-import { Entity, PrimaryGeneratedColumn, Column, OneToMany, CreateDateColumn, UpdateDateColumn } from 'typeorm';
-// Comentamos la importación de Orden y cambiamos la relación
-// import { Orden } from '../../ordenes/entities/orden.entity';
-
-export enum MesaEstado {
-  ABIERTA = 'abierta',
-  CERRADA = 'cerrada'
-}
+import { Entity, PrimaryGeneratedColumn, Column, OneToMany, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import { Orden } from '../../ordenes/entities/orden.entity';
+import { User } from '../../users/entities/user.entity';
+import { Estado } from '../../estados/entities/estado.entity';
 
 @Entity('mesas')
 export class Mesa {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ unique: true })
+  @Column({ type: 'integer', unique: true })
   numero: number;
 
-  @Column({ nullable: true })
-  nombre: string;
+  @Column({ type: 'integer', default: 4 })
+  capacidad: number;
 
-  @Column({
-    type: 'enum',
-    enum: MesaEstado,
-    enumName: 'mesa_estado',
-    default: MesaEstado.CERRADA
-  })
-  estado: MesaEstado;
+  @Column({ type: 'varchar', length: 100, default: 'General' })
+  zona: string;
 
-  @Column({ nullable: true })
-  posicion_x: number;
+  @ManyToOne(() => Estado, estado => estado.mesas, { eager: true, nullable: false })
+  @JoinColumn({ name: 'estado_id' })
+  estado: Estado;
 
-  @Column({ nullable: true })
-  posicion_y: number;
+  @Column({ name: 'estado_id', nullable: false, default: 1 })
+  estadoId: number;
 
-  // Comentamos esta relación para evitar el error de circularidad
-  // @OneToMany(() => Orden, orden => orden.mesa)
-  // ordenes: Orden[];
+  @ManyToOne(() => User, { nullable: true, eager: true })
+  @JoinColumn({ name: 'mesero_id' })
+  mesero: User;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @OneToMany(() => Orden, orden => orden.mesa)
+  ordenes: Orden[];
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;
 
-  @UpdateDateColumn({ name: 'updated_at' })
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamp' })
   updatedAt: Date;
 } 

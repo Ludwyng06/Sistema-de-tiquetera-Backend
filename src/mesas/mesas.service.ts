@@ -1,40 +1,45 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Mesa, MesaEstado } from './entities/mesa.entity';
+import { Mesa } from './entities/mesa.entity';
 import { CreateMesaDto } from './dto/create-mesa.dto';
 import { UpdateMesaDto } from './dto/update-mesa.dto';
+import { Estado } from '../estados/entities/estado.entity';
 
 @Injectable()
 export class MesasService {
   constructor(
     @InjectRepository(Mesa)
-    private mesasRepository: Repository<Mesa>,
+    private readonly mesaRepository: Repository<Mesa>,
+    @InjectRepository(Estado)
+    private readonly estadoRepository: Repository<Estado>,
   ) {}
 
-  async create(createMesaDto: CreateMesaDto) {
-    // Verificar si ya existe una mesa con ese número
-    const existingMesa = await this.mesasRepository.findOne({
-      where: { numero: createMesaDto.numero }
-    });
-    
-    if (existingMesa) {
-      throw new BadRequestException(`Ya existe una mesa con el número ${createMesaDto.numero}`);
+  async create(createMesaDto: CreateMesaDto): Promise<Mesa> {
+    const { estado: estadoId, ...rest } = createMesaDto;
+
+    const estado = await this.estadoRepository.findOne({ where: { id: estadoId } });
+    if (!estado) {
+      throw new NotFoundException(`Estado con ID "${estadoId}" no encontrado`);
     }
-    
-    const mesa = this.mesasRepository.create(createMesaDto);
-    return this.mesasRepository.save(mesa);
+
+    const nuevaMesa = this.mesaRepository.create({
+      ...rest,
+      estadoId: estado.id,
+    });
+
+    return this.mesaRepository.save(nuevaMesa);
   }
 
   async findAll() {
-    return this.mesasRepository.find({
+    return this.mesaRepository.find({
       order: { numero: 'ASC' },
       cache: true
     });
   }
 
   async findOne(id: string) {
-    const mesa = await this.mesasRepository.findOne({
+    const mesa = await this.mesaRepository.findOne({
       where: { id },
       relations: ['ordenes'],
       cache: true
@@ -47,38 +52,32 @@ export class MesasService {
     return mesa;
   }
 
-  async update(id: string, updateMesaDto: UpdateMesaDto) {
-    const mesa = await this.findOne(id);
-    
-    // Si se está actualizando el número, verificar que no esté duplicado
-    if (updateMesaDto.numero && updateMesaDto.numero !== mesa.numero) {
-      const existingMesa = await this.mesasRepository.findOne({
-        where: { numero: updateMesaDto.numero }
-      });
-      
-      if (existingMesa) {
-        throw new BadRequestException(`Ya existe una mesa con el número ${updateMesaDto.numero}`);
+  async update(id: string, updateMesaDto: UpdateMesaDto): Promise<Mesa> {
+    const { estado: estadoId, ...rest } = updateMesaDto;
+    const mesa = await this.mesaRepository.preload({
+      id,
+      ...rest,
+    });
+
+    if (!mesa) {
+      throw new NotFoundException(`Mesa con ID "${id}" no encontrada`);
+    }
+
+    if (estadoId) {
+      const estado = await this.estadoRepository.findOne({ where: { id: estadoId } });
+      if (!estado) {
+        throw new NotFoundException(`Estado con ID "${estadoId}" no encontrado`);
       }
+      mesa.estadoId = estado.id;
     }
-    
-    this.mesasRepository.merge(mesa, updateMesaDto);
-    return this.mesasRepository.save(mesa);
+
+    return this.mesaRepository.save(mesa);
   }
 
-  async remove(id: string) {
-    const mesa = await this.findOne(id);
-    return this.mesasRepository.remove(mesa);
-  }
-
-  async cambiarEstado(id: string, estadoStr: string) {
-    const mesa = await this.findOne(id);
-    
-    // Validar el estado
-    if (!Object.values(MesaEstado).includes(estadoStr as MesaEstado)) {
-      throw new BadRequestException('Estado no válido. Debe ser "abierta" o "cerrada"');
+  async remove(id: string): Promise<void> {
+    const result = await this.mesaRepository.delete(id);
+    if (result.affected === 0) {
+      throw new NotFoundException(`Mesa con ID "${id}" no encontrada`);
     }
-    
-    mesa.estado = estadoStr as MesaEstado;
-    return this.mesasRepository.save(mesa);
   }
 } 

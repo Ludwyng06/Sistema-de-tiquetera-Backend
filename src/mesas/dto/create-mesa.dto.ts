@@ -1,49 +1,23 @@
-import { IsNumber, IsString, IsOptional, IsEnum } from 'class-validator';
+import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { MesaEstado } from '../entities/mesa.entity';
+import { Estado } from '../../estados/entities/estado.entity';
 
 export class CreateMesaDto {
-  @ApiProperty({ 
-    example: 1, 
-    description: 'Número único de la mesa' 
-  })
+  @IsNotEmpty()
   @IsNumber()
   numero: number;
 
-  @ApiProperty({ 
-    example: 'Mesa VIP', 
-    description: 'Nombre de la mesa (opcional)', 
-    required: false 
-  })
+  @IsNotEmpty()
+  @IsNumber()
+  capacidad: number;
+
+  @ApiProperty({ description: 'Zona de la mesa', example: 'Terraza' })
+  @IsOptional()
   @IsString()
-  @IsOptional()
-  nombre?: string;
+  zona?: string;
 
-  @ApiProperty({ 
-    example: 'cerrada', 
-    description: 'Estado inicial de la mesa',
-    enum: MesaEstado,
-    default: MesaEstado.CERRADA
-  })
-  @IsEnum(MesaEstado)
-  @IsOptional()
-  estado?: MesaEstado;
-
-  @ApiProperty({ 
-    example: 100, 
-    description: 'Posición X en el mapa visual',
-    required: false
-  })
+  @ApiProperty({ description: 'Estado inicial de la mesa', example: 1 })
+  @IsNotEmpty()
   @IsNumber()
-  @IsOptional()
-  posicion_x?: number;
-
-  @ApiProperty({ 
-    example: 200, 
-    description: 'Posición Y en el mapa visual',
-    required: false
-  })
-  @IsNumber()
-  @IsOptional()
-  posicion_y?: number;
+  estado: number;
 } 

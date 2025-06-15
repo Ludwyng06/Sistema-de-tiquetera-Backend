@@ -3,7 +3,6 @@ import { MesasService } from './mesas.service';
 import { CreateMesaDto } from './dto/create-mesa.dto';
 import { UpdateMesaDto } from './dto/update-mesa.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
-import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBearerAuth } from '@nestjs/swagger';
 
@@ -14,7 +13,7 @@ export class MesasController {
   constructor(private readonly mesasService: MesasService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard)
   @Roles('admin')
   @ApiOperation({ summary: 'Crear una nueva mesa' })
   @ApiResponse({ status: 201, description: 'Mesa creada exitosamente' })
@@ -39,7 +38,7 @@ export class MesasController {
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard)
   @Roles('admin')
   @ApiOperation({ summary: 'Actualizar una mesa' })
   @ApiParam({ name: 'id', description: 'ID de la mesa' })
@@ -49,22 +48,12 @@ export class MesasController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard)
   @Roles('admin')
   @ApiOperation({ summary: 'Eliminar una mesa' })
   @ApiParam({ name: 'id', description: 'ID de la mesa' })
   @ApiResponse({ status: 200, description: 'Mesa eliminada' })
   remove(@Param('id') id: string) {
     return this.mesasService.remove(id);
-  }
-
-  @Patch(':id/estado')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'mesero')
-  @ApiOperation({ summary: 'Cambiar el estado de una mesa (abierta/cerrada)' })
-  @ApiParam({ name: 'id', description: 'ID de la mesa' })
-  @ApiResponse({ status: 200, description: 'Estado de mesa actualizado' })
-  cambiarEstado(@Param('id') id: string, @Body('estado') estado: string) {
-    return this.mesasService.cambiarEstado(id, estado);
   }
 } 

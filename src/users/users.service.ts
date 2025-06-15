@@ -116,6 +116,17 @@ export class UsersService {
     return user;
   }
 
+  async findByPin(pin: string) {
+    this.logger.log(`Buscando usuario por PIN: ${pin}`);
+    const user = await this.usersRepository.findOne({ where: { pin } });
+    if (user) {
+      this.logger.log(`Usuario encontrado: ${JSON.stringify(user)}`);
+    } else {
+      this.logger.error(`Usuario no encontrado con PIN: ${pin}`);
+    }
+    return user;
+  }
+
   async update(id: string, updateUserDto: UpdateUserDto) {
     this.logger.log(`Actualizando usuario ${id} con datos: ${JSON.stringify(updateUserDto)}`);
     

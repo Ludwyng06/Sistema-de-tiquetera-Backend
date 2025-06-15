@@ -10,6 +10,8 @@ import { ProductosModule } from './productos/productos.module';
 import { CategoriasModule } from './categorias/categorias.module';
 import { PagosModule } from './pagos/pagos.module';
 import { CommonModule } from './common/common.module';
+import { OrdenesModule } from './ordenes/ordenes.module';
+import { EstadosModule } from './estados/estados.module';
 
 // Importaciones explícitas de entidades
 import { User } from './users/entities/user.entity';
@@ -22,6 +24,7 @@ import { Tiquetera } from './tiqueteras/entities/tiquetera.entity';
 import { MovimientoTiquetera } from './tiqueteras/entities/movimiento-tiquetera.entity';
 import { Orden } from './ordenes/entities/orden.entity';
 import { PedidoProducto } from './pedidos/entities/pedido-producto.entity';
+import { Estado } from './estados/entities/estado.entity';
 
 @Module({
   imports: [
@@ -39,9 +42,9 @@ import { PedidoProducto } from './pedidos/entities/pedido-producto.entity';
         password: configService.get('DB_PASSWORD', 'postgres'),
         database: configService.get('DB_DATABASE', 'tiquetera'),
         entities: [
-          User, AuthUser, Mesa, Categoria, Producto, Pedido, Tiquetera, MovimientoTiquetera, Orden, PedidoProducto
+          User, Mesa, Categoria, Producto, Pedido, Tiquetera, MovimientoTiquetera, Orden, PedidoProducto, Estado
         ],
-        synchronize: configService.get('DB_SYNC', 'false') === 'true',
+        synchronize: true,
       }),
     }),
     CommonModule,
@@ -53,6 +56,8 @@ import { PedidoProducto } from './pedidos/entities/pedido-producto.entity';
     ProductosModule,
     CategoriasModule,
     PagosModule,
+    OrdenesModule,
+    EstadosModule,
   ],
 })
 export class AppModule {} 
