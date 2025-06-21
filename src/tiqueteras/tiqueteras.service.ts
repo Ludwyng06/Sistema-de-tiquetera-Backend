@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like } from 'typeorm';
+import { Repository, Like, In, ILike } from 'typeorm';
 import { Tiquetera } from './entities/tiquetera.entity';
 import { MovimientoTiquetera, TipoMovimiento } from './entities/movimiento-tiquetera.entity';
 import { User, UserRole } from '../users/entities/user.entity';
@@ -40,6 +40,33 @@ export class TiqueterasService {
   async findByCliente(clienteId: string): Promise<Tiquetera[]> {
     return this.tiqueteraRepository.find({
       where: { cliente_id: clienteId },
+      relations: ['cliente'],
+    });
+  }
+
+  async buscarPorTermino(termino: string): Promise<Tiquetera[]> {
+    if (!termino || termino.trim() === '') {
+      return [];
+    }
+    const trimmedTermino = termino.trim();
+
+    const clientes = await this.userRepository.find({
+      where: [
+        { nombre: ILike(`%${trimmedTermino}%`), rol: UserRole.CLIENTE },
+        { pin: trimmedTermino, rol: UserRole.CLIENTE },
+      ],
+    });
+
+    if (clientes.length === 0) {
+      return [];
+    }
+
+    const clienteIds = clientes.map(c => c.id);
+
+    return this.tiqueteraRepository.find({
+      where: {
+        cliente_id: In(clienteIds),
+      },
       relations: ['cliente'],
     });
   }

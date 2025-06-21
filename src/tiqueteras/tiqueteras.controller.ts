@@ -51,6 +51,15 @@ export class TiqueterasController {
     return this.tiqueterasService.findByCliente(clienteId);
   }
 
+  @Get('buscar/:termino')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Buscar tiqueteras por nombre de cliente o PIN' })
+  @ApiParam({ name: 'termino', description: 'Nombre, PIN o ID del cliente' })
+  @ApiResponse({ status: 200, description: 'Lista de tiqueteras encontradas' })
+  buscarPorTermino(@Param('termino') termino: string) {
+    return this.tiqueterasService.buscarPorTermino(termino);
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
