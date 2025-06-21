@@ -92,6 +92,29 @@ export class UsersService {
     return users;
   }
 
+  async searchClientes(query: string) {
+    this.logger.log(`Buscando clientes que coincidan con: ${query}`);
+    const users = await this.usersRepository.find({
+      where: [
+        {
+          nombre: ILike(`%${query}%`),
+          rol: UserRole.CLIENTE,
+          activo: true
+        },
+        {
+          cedula: ILike(`%${query}%`),
+          rol: UserRole.CLIENTE,
+          activo: true
+        }
+      ],
+      order: {
+        nombre: 'ASC'
+      }
+    });
+    this.logger.log(`Se encontraron ${users.length} clientes que coinciden con la búsqueda`);
+    return users;
+  }
+
   async findByRole(role: string) {
     this.logger.log(`Buscando usuarios con rol: ${role}`);
     const rolEnum = this.getRoleEnum(role);

@@ -52,6 +52,16 @@ export class UsersController {
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'cajero', 'mesero')
+  @Get('search-clientes')
+  @ApiOperation({ summary: 'Buscar clientes por nombre o cédula' })
+  @ApiQuery({ name: 'query', description: 'Texto a buscar en nombre o cédula', required: true })
+  @ApiResponse({ status: 200, description: 'Lista de clientes que coinciden con la búsqueda.' })
+  searchClientes(@Query('query') query: string) {
+    return this.usersService.searchClientes(query);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'cajero', 'mesero')
   @Get('role/:role')
   @ApiOperation({ summary: 'Obtener usuarios por rol' })
   @ApiParam({ name: 'role', description: 'Rol de usuario (admin, cajero, mesero, cliente)' })
@@ -138,5 +148,35 @@ export class UsersController {
   async findByPin(@Param('pin') pin: string) {
     const user = await this.usersService.findByPin(pin);
     return user || null;
+  }
+
+  @Public()
+  @Get('cliente-nombre/:id')
+  @ApiOperation({ summary: 'Obtener solo el nombre de un cliente por ID (endpoint público)' })
+  @ApiParam({ name: 'id', description: 'ID del cliente' })
+  @ApiResponse({ 
+    status: 200, 
+    description: 'Nombre del cliente obtenido exitosamente',
+    schema: {
+      example: {
+        id: 'cliente-uuid',
+        nombre: 'María López García'
+      }
+    }
+  })
+  async getClienteNombre(@Param('id') id: string) {
+    try {
+      const user = await this.usersService.findOne(id);
+      // Solo devolver ID y nombre para seguridad
+      return {
+        id: user.id,
+        nombre: user.nombre
+      };
+    } catch (error) {
+      return {
+        id: id,
+        nombre: 'Cliente no encontrado'
+      };
+    }
   }
 } 

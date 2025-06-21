@@ -3,13 +3,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PedidosService } from './pedidos.service';
 import { Pedido } from './entities/pedido.entity';
-import { PedidoProducto } from './entities/pedido-producto.entity';
 import { NotFoundException } from '@nestjs/common';
 
 describe('PedidosService', () => {
   let service: PedidosService;
   let pedidoRepository: Repository<Pedido>;
-  let pedidoProductoRepository: Repository<PedidoProducto>;
 
   const mockPedido = {
     id: '1',
@@ -18,14 +16,6 @@ describe('PedidosService', () => {
     metodoPago: 'efectivo' as 'efectivo',
     total: 100,
     productos: []
-  };
-
-  const mockPedidoProducto = {
-    id: '1',
-    pedidoId: '1',
-    productoId: '1',
-    cantidad: 2,
-    precioUnitario: 50
   };
 
   beforeEach(async () => {
@@ -42,20 +32,12 @@ describe('PedidosService', () => {
             merge: jest.fn(),
             remove: jest.fn().mockResolvedValue(mockPedido)
           }
-        },
-        {
-          provide: getRepositoryToken(PedidoProducto),
-          useValue: {
-            save: jest.fn().mockResolvedValue([mockPedidoProducto]),
-            delete: jest.fn().mockResolvedValue({ affected: 1 })
-          }
         }
       ]
     }).compile();
 
     service = module.get<PedidosService>(PedidosService);
     pedidoRepository = module.get<Repository<Pedido>>(getRepositoryToken(Pedido));
-    pedidoProductoRepository = module.get<Repository<PedidoProducto>>(getRepositoryToken(PedidoProducto));
   });
 
   it('should be defined', () => {
@@ -69,7 +51,7 @@ describe('PedidosService', () => {
         clienteId: '1',
         metodoPago: 'efectivo' as 'efectivo',
         total: 100,
-        productos: [mockPedidoProducto]
+        productos: []
       };
 
       const result = await service.create(createPedidoDto);
@@ -117,7 +99,6 @@ describe('PedidosService', () => {
     it('should remove a pedido', async () => {
       const result = await service.remove('1');
       expect(result).toEqual(mockPedido);
-      expect(pedidoProductoRepository.delete).toHaveBeenCalled();
       expect(pedidoRepository.remove).toHaveBeenCalled();
     });
   });

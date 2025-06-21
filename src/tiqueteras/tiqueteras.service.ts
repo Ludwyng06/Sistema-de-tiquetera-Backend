@@ -79,80 +79,49 @@ export class TiqueterasService {
         }
       }
       
-      // Crear el objeto tiquetera con nombres de campos correctos para la base de datos
-      const datos = {
+      // Crear la tiquetera usando el repositorio de TypeORM
+      const nuevaTiquetera = this.tiqueteraRepository.create({
         cliente_id: cliente.id,
-        saldo_inicial: saldoInicial,
-        saldo_disponible: saldoInicial,
+        saldoInicial: saldoInicial,
+        saldoDisponible: saldoInicial,
         total_asignado: saldoInicial,
         usados: 0,
         pendientes: 0,
         activo: createTiqueteraDto.activa ?? true,
         estado: createTiqueteraDto.activa === false ? 'inactiva' : 'activa',
         price: price,
-        fecha_vencimiento: fechaVencimiento
-      };
+        fechaVencimiento: fechaVencimiento
+      });
       
-      console.log('Datos a insertar en la base de datos:', datos);
+      console.log('Datos de tiquetera a guardar:', nuevaTiquetera);
       
-      // Guardar en la base de datos usando consulta SQL directa
+      // Guardar la tiquetera
+      const tiqueteraGuardada = await this.tiqueteraRepository.save(nuevaTiquetera);
+      console.log('Tiquetera guardada:', tiqueteraGuardada.id);
+      
+      // Crear movimiento inicial de forma separada
       try {
-        // Inserción directa en la base de datos
-        const queryRunner = this.tiqueteraRepository.manager.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
+        const movimientoInicial = this.movimientoRepository.create({
+          tiquetera: tiqueteraGuardada,
+          tiquetera_id: tiqueteraGuardada.id,
+          monto: saldoInicial,
+          tipo: TipoMovimiento.CARGA,
+          usuario_id: null,
+          descripcion: 'Carga inicial de tiquetera',
+          saldoAnterior: 0,
+          saldoNuevo: saldoInicial
+        });
         
-        try {
-          const insertResult = await queryRunner.manager.query(
-            `INSERT INTO tiqueteras(cliente_id, saldo_inicial, saldo_disponible, total_asignado, usados, pendientes, activo, estado, price, fecha_vencimiento)
-             VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, 
-            [
-              datos.cliente_id, 
-              datos.saldo_inicial, 
-              datos.saldo_disponible, 
-              datos.total_asignado,
-              datos.usados,
-              datos.pendientes,
-              datos.activo,
-              datos.estado,
-              datos.price,
-              datos.fecha_vencimiento
-            ]
-          );
-          
-          console.log('Resultado de la inserción:', insertResult);
-          const tiqueteraId = insertResult[0].id;
-          
-          // Crear movimiento inicial
-          await queryRunner.manager.query(
-            `INSERT INTO movimientos_tiquetera(tiquetera_id, monto, tipo, usuario_id, descripcion, saldo_anterior, saldo_nuevo)
-             VALUES($1, $2, $3, $4, $5, $6, $7)`,
-            [
-              tiqueteraId,
-              saldoInicial,
-              TipoMovimiento.CARGA,
-              null,
-              'Carga inicial de tiquetera',
-              0,
-              saldoInicial
-            ]
-          );
-          
-          await queryRunner.commitTransaction();
-          
-          // Consultar la tiquetera completa
-          return this.findOne(tiqueteraId);
-        } catch (error) {
-          console.error('Error en transacción SQL:', error);
-          await queryRunner.rollbackTransaction();
-          throw error;
-        } finally {
-          await queryRunner.release();
-        }
-      } catch (dbError) {
-        console.error('Error de base de datos:', dbError);
-        throw new Error(`Error de base de datos: ${dbError.message}`);
+        await this.movimientoRepository.save(movimientoInicial);
+        console.log('Movimiento inicial creado');
+      } catch (movError) {
+        console.warn('Error al crear movimiento inicial:', movError);
+        // No fallar la creación de tiquetera por este error
       }
+      
+      // Retornar la tiquetera completa
+      return this.findOne(tiqueteraGuardada.id);
+      
     } catch (error) {
       console.error('Error en la creación de tiquetera:', error);
       // Relanzar errores de negocio específicos

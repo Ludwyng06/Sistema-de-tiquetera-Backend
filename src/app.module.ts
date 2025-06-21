@@ -12,6 +12,7 @@ import { PagosModule } from './pagos/pagos.module';
 import { CommonModule } from './common/common.module';
 import { OrdenesModule } from './ordenes/ordenes.module';
 import { EstadosModule } from './estados/estados.module';
+import { ConfigPreciosComidasModule } from './config-precios-comidas/config-precios-comidas.module';
 
 // Importaciones explícitas de entidades
 import { User } from './users/entities/user.entity';
@@ -23,8 +24,14 @@ import { Pedido } from './pedidos/entities/pedido.entity';
 import { Tiquetera } from './tiqueteras/entities/tiquetera.entity';
 import { MovimientoTiquetera } from './tiqueteras/entities/movimiento-tiquetera.entity';
 import { Orden } from './ordenes/entities/orden.entity';
-import { PedidoProducto } from './pedidos/entities/pedido-producto.entity';
 import { Estado } from './estados/entities/estado.entity';
+import { ComidasModule } from './comidas/comidas.module';
+import { OrdenCliente } from './ordenes/entities/orden-cliente.entity';
+import { OrdenClienteProducto } from './ordenes/entities/orden-cliente-producto.entity';
+import { TipoComida } from './comidas/entities/tipo-comida.entity';
+import { Comida } from './comidas/entities/comida.entity';
+import { EstadoOrden } from './ordenes/entities/orden.entity';
+import { ConfigPreciosComidas } from './config-precios-comidas/config-precios-comidas.entity';
 
 @Module({
   imports: [
@@ -42,7 +49,9 @@ import { Estado } from './estados/entities/estado.entity';
         password: configService.get('DB_PASSWORD', 'postgres'),
         database: configService.get('DB_DATABASE', 'tiquetera'),
         entities: [
-          User, Mesa, Categoria, Producto, Pedido, Tiquetera, MovimientoTiquetera, Orden, PedidoProducto, Estado
+          User, Mesa, Categoria, Producto, Pedido, Tiquetera, MovimientoTiquetera, Orden, Estado,
+          OrdenCliente, OrdenClienteProducto, TipoComida, Comida, EstadoOrden,
+          ConfigPreciosComidas
         ],
         synchronize: true,
       }),
@@ -58,6 +67,8 @@ import { Estado } from './estados/entities/estado.entity';
     PagosModule,
     OrdenesModule,
     EstadosModule,
+    ComidasModule,
+    ConfigPreciosComidasModule,
   ],
 })
 export class AppModule {} 

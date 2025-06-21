@@ -53,7 +53,7 @@ export class MesasService {
   }
 
   async update(id: string, updateMesaDto: UpdateMesaDto): Promise<Mesa> {
-    const { estado: estadoId, ...rest } = updateMesaDto;
+    const { estado: estadoId, estado_id, ...rest } = updateMesaDto;
     const mesa = await this.mesaRepository.preload({
       id,
       ...rest,
@@ -63,10 +63,11 @@ export class MesasService {
       throw new NotFoundException(`Mesa con ID "${id}" no encontrada`);
     }
 
-    if (estadoId) {
-      const estado = await this.estadoRepository.findOne({ where: { id: estadoId } });
+    const newEstadoId = estado_id || estadoId;
+    if (newEstadoId) {
+      const estado = await this.estadoRepository.findOne({ where: { id: newEstadoId } });
       if (!estado) {
-        throw new NotFoundException(`Estado con ID "${estadoId}" no encontrado`);
+        throw new NotFoundException(`Estado con ID "${newEstadoId}" no encontrado`);
       }
       mesa.estadoId = estado.id;
     }

@@ -1,7 +1,6 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Orden } from '../../ordenes/entities/orden.entity';
-import { PedidoProducto } from './pedido-producto.entity';
 
 @Entity('pedidos')
 export class Pedido {
@@ -38,9 +37,6 @@ export class Pedido {
 
   @Column({ type: 'text', nullable: true })
   observaciones: string;
-
-  @OneToMany(() => PedidoProducto, pedidoProducto => pedidoProducto.pedido)
-  productos: PedidoProducto[];
 
   @CreateDateColumn()
   created_at: Date;

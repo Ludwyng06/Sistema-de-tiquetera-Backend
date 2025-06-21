@@ -21,8 +21,8 @@ export class Mesa {
   @JoinColumn({ name: 'estado_id' })
   estado: Estado;
 
-  @Column({ name: 'estado_id', nullable: false, default: 1 })
-  estadoId: number;
+  @Column({ name: 'estado_id', type: 'uuid', nullable: false })
+  estadoId: string;
 
   @ManyToOne(() => User, { nullable: true, eager: true })
   @JoinColumn({ name: 'mesero_id' })

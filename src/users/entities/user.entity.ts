@@ -1,6 +1,7 @@
 // Este archivo define la entidad de usuario para el sistema - importante no renombrar esta clase
 import { Entity, PrimaryGeneratedColumn, Column, OneToMany, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { Pedido } from '../../pedidos/entities/pedido.entity';
+import { Orden } from '../../ordenes/entities/orden.entity';
 
 export enum UserRole {
   ADMIN = 'admin',
@@ -55,6 +56,9 @@ export class User {
 
   @OneToMany(() => Pedido, pedido => pedido.cliente)
   pedidos: Pedido[];
+
+  @OneToMany(() => Orden, orden => orden.mesero)
+  ordenes: Orden[];
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

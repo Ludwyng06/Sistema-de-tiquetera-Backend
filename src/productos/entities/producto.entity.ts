@@ -1,6 +1,5 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { Categoria } from '../../categorias/entities/categoria.entity';
-import { PedidoProducto } from '../../pedidos/entities/pedido-producto.entity';
 
 @Entity('productos')
 export class Producto {
@@ -21,10 +20,6 @@ export class Producto {
 
   @Column({ default: true })
   disponible: boolean;
-
-  // Comentamos esta relación para evitar errores
-  // @OneToMany(() => PedidoProducto, pedidoProducto => pedidoProducto.producto)
-  // pedidoProductos: PedidoProducto[];
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

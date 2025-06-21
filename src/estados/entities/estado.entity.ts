@@ -3,8 +3,8 @@ import { Mesa } from '../../mesas/entities/mesa.entity';
 
 @Entity('estados')
 export class Estado {
-  @PrimaryGeneratedColumn()
-  id: number;
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
 
   @Column({ type: 'varchar', length: 50, unique: true, nullable: false })
   nombre: string;

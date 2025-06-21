@@ -8,7 +8,6 @@ import { Categoria } from '../categorias/entities/categoria.entity';
 import { Producto } from '../productos/entities/producto.entity';
 import { Orden } from '../ordenes/entities/orden.entity';
 import { Pedido } from '../pedidos/entities/pedido.entity';
-import { PedidoProducto } from '../pedidos/entities/pedido-producto.entity';
 
 dotenv.config();
 
@@ -26,8 +25,7 @@ export const databaseConfig: TypeOrmModuleOptions = {
     Categoria,
     Producto,
     Orden,
-    Pedido,
-    PedidoProducto
+    Pedido
   ],
   autoLoadEntities: false,
   synchronize: false,
