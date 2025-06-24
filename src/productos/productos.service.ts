@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Producto } from './entities/producto.entity';
+import { Categoria } from '../categorias/entities/categoria.entity';
 import { CreateProductoDto } from './dto/create-producto.dto';
 import { UpdateProductoDto } from './dto/update-producto.dto';
 
@@ -10,10 +11,25 @@ export class ProductosService {
   constructor(
     @InjectRepository(Producto)
     private productosRepository: Repository<Producto>,
+    @InjectRepository(Categoria)
+    private categoriasRepository: Repository<Categoria>,
   ) {}
 
-  create(createProductoDto: CreateProductoDto) {
-    const producto = this.productosRepository.create(createProductoDto);
+  async create(createProductoDto: CreateProductoDto) {
+    let categoria = null;
+    if (createProductoDto.categoriaId) {
+      categoria = await this.categoriasRepository.findOne({
+        where: { id: createProductoDto.categoriaId }
+      });
+      if (!categoria) {
+        throw new NotFoundException(`Categoría con ID ${createProductoDto.categoriaId} no encontrada`);
+      }
+    }
+
+    const producto = this.productosRepository.create({
+      ...createProductoDto,
+      categoria
+    });
     return this.productosRepository.save(producto);
   }
 
@@ -38,7 +54,24 @@ export class ProductosService {
 
   async update(id: string, updateProductoDto: UpdateProductoDto) {
     const producto = await this.findOne(id);
-    this.productosRepository.merge(producto, updateProductoDto);
+    
+    // Si se está actualizando la categoría, buscar la entidad Categoria
+    if (updateProductoDto.categoriaId) {
+      const categoria = await this.categoriasRepository.findOne({
+        where: { id: updateProductoDto.categoriaId }
+      });
+      
+      if (!categoria) {
+        throw new NotFoundException(`Categoría con ID ${updateProductoDto.categoriaId} no encontrada`);
+      }
+      // Asignar la entidad categoria y remover categoriaId del DTO
+      producto.categoria = categoria;
+      const { categoriaId, ...restDto } = updateProductoDto;
+      this.productosRepository.merge(producto, restDto);
+    } else {
+      this.productosRepository.merge(producto, updateProductoDto);
+    }
+    
     return this.productosRepository.save(producto);
   }
 

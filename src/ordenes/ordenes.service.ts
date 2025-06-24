@@ -243,13 +243,20 @@ export class OrdenesService {
       }
       const precios = await this.preciosComidaService.getPrecios(contextoPrecios);
       console.log('--- [LOG] Cliente', cliente.id, '| contextoPrecios:', contextoPrecios, '| precios:', precios);
-      if (cliente.comidaBandeja) {
-        totalCliente += precios.bandeja;
-        console.log('    [LOG] + Bandeja:', precios.bandeja);
-      }
-      if (cliente.comidaSopa) {
-        totalCliente += precios.sopa;
-        console.log('    [LOG] + Sopa:', precios.sopa);
+      if (cliente.cliente_id) {
+        // Si pidió cualquier comida principal (bandeja, sopa o ambas), siempre sumar el valor del completo de la tiquetera
+        if (cliente.comidaBandeja || cliente.comidaSopa) {
+          totalCliente += precios.completo;
+        }
+      } else {
+        if (cliente.comidaBandeja) {
+          totalCliente += precios.bandeja;
+          console.log('    [LOG] + Bandeja:', precios.bandeja);
+        }
+        if (cliente.comidaSopa) {
+          totalCliente += precios.sopa;
+          console.log('    [LOG] + Sopa:', precios.sopa);
+        }
       }
       // --- FIN: Lógica de precios centralizada para totales ---
       if (cliente.productosAdicionales) {

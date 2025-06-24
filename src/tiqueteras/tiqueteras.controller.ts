@@ -60,6 +60,16 @@ export class TiqueterasController {
     return this.tiqueterasService.buscarPorTermino(termino);
   }
 
+  @Get('fecha/:fecha')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'cajero')
+  @ApiOperation({ summary: 'Obtener tiqueteras creadas en una fecha específica' })
+  @ApiParam({ name: 'fecha', description: 'Fecha en formato YYYY-MM-DD' })
+  @ApiResponse({ status: 200, description: 'Lista de tiqueteras creadas en la fecha' })
+  findByFecha(@Param('fecha') fecha: string) {
+    return this.tiqueterasService.findByFecha(fecha);
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')

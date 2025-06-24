@@ -27,7 +27,7 @@ export class UsersService {
       nombre: createUserDto.nombre,
       usuario: createUserDto.usuario,
       contrasena: hash,
-      rol: UserRole.CLIENTE,
+      rol: this.getRoleEnum(createUserDto.rol),
       cedula: createUserDto.cedula || null,
       pin: createUserDto.pin || null,
       activo: true
@@ -162,6 +162,14 @@ export class UsersService {
     // Preparamos el objeto de actualización
     const updateData: Partial<User> = {};
     
+    // Añadimos nombre y usuario si se proporcionan
+    if (updateUserDto.nombre) {
+      updateData.nombre = updateUserDto.nombre;
+    }
+    if (updateUserDto.usuario) {
+      updateData.usuario = updateUserDto.usuario;
+    }
+
     // Si hay una nueva contraseña, la hasheamos
     if (updateUserDto.password) {
       updateData.contrasena = await bcrypt.hash(updateUserDto.password, 10);
@@ -199,6 +207,7 @@ export class UsersService {
 
   async remove(id: string) {
     const user = await this.findOne(id);
+    if (!user) throw new NotFoundException('Usuario no encontrado');
     return this.usersRepository.remove(user);
   }
 } 

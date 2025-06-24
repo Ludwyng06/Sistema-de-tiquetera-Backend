@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like, In, ILike } from 'typeorm';
+import { Repository, Like, In, ILike, Between } from 'typeorm';
 import { Tiquetera } from './entities/tiquetera.entity';
 import { MovimientoTiquetera, TipoMovimiento } from './entities/movimiento-tiquetera.entity';
 import { User, UserRole } from '../users/entities/user.entity';
@@ -69,6 +69,59 @@ export class TiqueterasService {
       },
       relations: ['cliente'],
     });
+  }
+
+  async findByFecha(fecha: string): Promise<Tiquetera[]> {
+    try {
+      console.log('Buscando tiqueteras para fecha:', fecha);
+      
+      // Parsear la fecha y crear rango del día completo en zona horaria de Colombia (UTC-5)
+      const fechaBuscada = new Date(fecha + 'T00:00:00-05:00'); // Forzar zona horaria Colombia
+      const inicioDia = new Date(fechaBuscada.getFullYear(), fechaBuscada.getMonth(), fechaBuscada.getDate(), 0, 0, 0);
+      const finDia = new Date(fechaBuscada.getFullYear(), fechaBuscada.getMonth(), fechaBuscada.getDate(), 23, 59, 59, 999);
+      
+      // Ajustar para zona horaria de Colombia (restar 5 horas para convertir a UTC)
+      inicioDia.setHours(inicioDia.getHours() - 5);
+      finDia.setHours(finDia.getHours() - 5);
+      
+      console.log('Rango de búsqueda (ajustado para Colombia UTC-5):', {
+        inicio: inicioDia.toISOString(),
+        fin: finDia.toISOString(),
+        inicioLocal: new Date(inicioDia.getTime() + 5*60*60*1000).toISOString(),
+        finLocal: new Date(finDia.getTime() + 5*60*60*1000).toISOString()
+      });
+
+      // Primero obtener todas las tiqueteras para debug
+      const todasTiqueteras = await this.tiqueteraRepository.find({
+        relations: ['cliente'],
+        order: { fechaCreacion: 'DESC' },
+        take: 10 // Solo las 10 más recientes
+      });
+      
+      console.log('Últimas tiqueteras creadas (para debug):');
+      todasTiqueteras.forEach(t => {
+        console.log(`- ID: ${t.id.substring(0, 8)}, Cliente: ${t.cliente?.nombre}, Fecha: ${t.fechaCreacion.toISOString()}, Local: ${new Date(t.fechaCreacion.getTime() + 5*60*60*1000).toLocaleString('es-CO')}`);
+      });
+
+      const tiqueteras = await this.tiqueteraRepository.find({
+        where: {
+          fechaCreacion: Between(inicioDia, finDia)
+        },
+        relations: ['cliente'],
+      });
+
+      console.log(`Encontradas ${tiqueteras.length} tiqueteras creadas en ${fecha}`);
+      if (tiqueteras.length > 0) {
+        tiqueteras.forEach(t => {
+          console.log(`- Tiquetera encontrada: ${t.cliente?.nombre}, Precio: ${t.price}, Fecha: ${t.fechaCreacion.toISOString()}`);
+        });
+      }
+      
+      return tiqueteras;
+    } catch (error) {
+      console.error('Error al buscar tiqueteras por fecha:', error);
+      return [];
+    }
   }
 
   async create(createTiqueteraDto: CreateTiqueteraDto): Promise<Tiquetera> {

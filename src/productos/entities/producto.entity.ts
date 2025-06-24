@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 import { Categoria } from '../../categorias/entities/categoria.entity';
 
 @Entity('productos')
@@ -16,6 +16,7 @@ export class Producto {
   precio: number;
 
   @ManyToOne(() => Categoria, categoria => categoria.productos)
+  @JoinColumn({ name: 'categoria_id' })
   categoria: Categoria;
 
   @Column({ default: true })

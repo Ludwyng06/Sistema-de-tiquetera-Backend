@@ -23,6 +23,8 @@ export class CreateUserDto {
   @IsOptional()
   pin?: string;
 
-  // El rol se fuerza a 'cliente' en el backend
-  readonly rol = 'cliente';
+  @ApiProperty({ example: 'mesero', description: 'Rol del usuario (admin, cajero, mesero, cliente)', required: false })
+  @IsString()
+  @IsOptional()
+  rol?: string;
 } 
