@@ -7,4 +7,4 @@ export class CreateCategoriaDto {
   @IsString()
   @IsOptional()
   descripcion?: string;
-} 
+}

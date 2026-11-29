@@ -17,13 +17,15 @@ export class AuthService {
   async login(loginDto: LoginDto) {
     this.logger.log(`Intentando login para usuario: ${loginDto.username}`);
     const user = await this.usersService.findByUsername(loginDto.username);
-    if (!user) {
+    if (!user || !user.activo) {
       this.logger.error('Usuario no encontrado');
       throw new UnauthorizedException('Credenciales inválidas');
     }
     this.logger.log(`Usuario encontrado: ${user.usuario}`);
-    this.logger.log(`Comparando password: ${loginDto.password} con hash: ${user.contrasena}`);
-    const passwordMatch = await bcrypt.compare(loginDto.password, user.contrasena);
+    const passwordMatch = await bcrypt.compare(
+      loginDto.password,
+      user.contrasena,
+    );
     if (!passwordMatch) {
       this.logger.error('Contraseña incorrecta');
       throw new UnauthorizedException('Credenciales inválidas');
@@ -36,33 +38,37 @@ export class AuthService {
         id: user.id,
         username: user.usuario,
         role: user.rol,
-        nombre: user.nombre
-      }
+        nombre: user.nombre,
+      },
     };
   }
 
   async loginWithPin(loginPinDto: LoginPinDto) {
-    this.logger.log(`Intentando login con PIN para cédula: ${loginPinDto.cedula}`);
+    this.logger.log(
+      `Intentando login con PIN para cédula: ${loginPinDto.cedula}`,
+    );
     const user = await this.usersService.findByCedula(loginPinDto.cedula);
-    if (!user) {
+    if (!user || !user.activo) {
       this.logger.error('Usuario no encontrado');
       throw new UnauthorizedException('Credenciales inválidas');
     }
-    
+
     // Verificar que el usuario sea un cliente
     if (user.rol !== 'cliente') {
-      this.logger.error(`Rol incorrecto: ${user.rol}, se requiere rol 'cliente'`);
+      this.logger.error(
+        `Rol incorrecto: ${user.rol}, se requiere rol 'cliente'`,
+      );
       throw new UnauthorizedException('Acceso denegado');
     }
-    
+
     this.logger.log(`Usuario encontrado: ${user.usuario}`);
-    
+
     // Comparar el PIN directamente (sin hash)
     if (user.pin !== loginPinDto.pin) {
       this.logger.error('PIN incorrecto');
       throw new UnauthorizedException('Credenciales inválidas');
     }
-    
+
     const payload = { sub: user.id, username: user.usuario, role: user.rol };
     this.logger.log('Login con PIN exitoso');
     return {
@@ -71,8 +77,8 @@ export class AuthService {
         id: user.id,
         username: user.usuario,
         role: user.rol,
-        nombre: user.nombre
-      }
+        nombre: user.nombre,
+      },
     };
   }
-} 
+}

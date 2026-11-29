@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { OrdenCliente } from './orden-cliente.entity';
 import { Producto } from '../../productos/entities/producto.entity';
 
@@ -16,11 +22,14 @@ export class OrdenClienteProducto {
   @Column({ type: 'int', default: 1 })
   cantidad: number;
 
-  @ManyToOne(() => OrdenCliente, (ordenCliente) => ordenCliente.productosAdicionales)
+  @ManyToOne(
+    () => OrdenCliente,
+    (ordenCliente) => ordenCliente.productosAdicionales,
+  )
   @JoinColumn({ name: 'orden_cliente_id' })
   ordenCliente: OrdenCliente;
 
   @ManyToOne(() => Producto)
   @JoinColumn({ name: 'producto_id' })
   producto: Producto;
-} 
+}

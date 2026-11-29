@@ -12,6 +12,6 @@ export class Estado {
   @Column({ type: 'text', nullable: true })
   descripcion: string;
 
-  @OneToMany(() => Mesa, mesa => mesa.estado)
+  @OneToMany(() => Mesa, (mesa) => mesa.estado)
   mesas: Mesa[];
-} 
+}

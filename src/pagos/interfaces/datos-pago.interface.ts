@@ -5,4 +5,4 @@ export interface DatosPago {
   monto_efectivo?: number;
   tiquetera_id?: string;
   vuelto?: number;
-} 
+}

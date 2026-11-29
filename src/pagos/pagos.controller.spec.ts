@@ -69,4 +69,4 @@ describe('PagosController', () => {
       expect(service.cancelarPago).toHaveBeenCalledWith(pedidoId);
     });
   });
-}); 
+});

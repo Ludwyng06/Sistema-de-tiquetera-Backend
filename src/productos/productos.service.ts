@@ -19,16 +19,18 @@ export class ProductosService {
     let categoria = null;
     if (createProductoDto.categoriaId) {
       categoria = await this.categoriasRepository.findOne({
-        where: { id: createProductoDto.categoriaId }
+        where: { id: createProductoDto.categoriaId },
       });
       if (!categoria) {
-        throw new NotFoundException(`Categoría con ID ${createProductoDto.categoriaId} no encontrada`);
+        throw new NotFoundException(
+          `Categoría con ID ${createProductoDto.categoriaId} no encontrada`,
+        );
       }
     }
 
     const producto = this.productosRepository.create({
       ...createProductoDto,
-      categoria
+      categoria,
     });
     return this.productosRepository.save(producto);
   }
@@ -36,7 +38,7 @@ export class ProductosService {
   findAll() {
     return this.productosRepository.find({
       relations: ['categoria'],
-      cache: true // Habilitar caché a nivel de TypeORM
+      cache: true, // Habilitar caché a nivel de TypeORM
     });
   }
 
@@ -44,7 +46,7 @@ export class ProductosService {
     const producto = await this.productosRepository.findOne({
       where: { id },
       relations: ['categoria'],
-      cache: true
+      cache: true,
     });
     if (!producto) {
       throw new NotFoundException(`Producto con ID ${id} no encontrado`);
@@ -54,24 +56,27 @@ export class ProductosService {
 
   async update(id: string, updateProductoDto: UpdateProductoDto) {
     const producto = await this.findOne(id);
-    
+
     // Si se está actualizando la categoría, buscar la entidad Categoria
     if (updateProductoDto.categoriaId) {
       const categoria = await this.categoriasRepository.findOne({
-        where: { id: updateProductoDto.categoriaId }
+        where: { id: updateProductoDto.categoriaId },
       });
-      
+
       if (!categoria) {
-        throw new NotFoundException(`Categoría con ID ${updateProductoDto.categoriaId} no encontrada`);
+        throw new NotFoundException(
+          `Categoría con ID ${updateProductoDto.categoriaId} no encontrada`,
+        );
       }
       // Asignar la entidad categoria y remover categoriaId del DTO
       producto.categoria = categoria;
-      const { categoriaId, ...restDto } = updateProductoDto;
+      const restDto = { ...updateProductoDto };
+      delete restDto.categoriaId;
       this.productosRepository.merge(producto, restDto);
     } else {
       this.productosRepository.merge(producto, updateProductoDto);
     }
-    
+
     return this.productosRepository.save(producto);
   }
 
@@ -84,7 +89,7 @@ export class ProductosService {
     return this.productosRepository.find({
       where: { categoria: { id: categoriaId } },
       relations: ['categoria'],
-      cache: true
+      cache: true,
     });
   }
-} 
+}

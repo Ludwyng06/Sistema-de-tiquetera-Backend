@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
 import { TiqueterasService } from './tiqueteras.service';
 import { CreateTiqueteraDto } from './dto/create-tiquetera.dto';
 import { UpdateTiqueteraDto } from './dto/update-tiquetera.dto';
@@ -6,7 +15,13 @@ import { CreateMovimientoDto } from './dto/create-movimiento.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiParam,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
 @ApiTags('tiqueteras')
 @ApiBearerAuth()
@@ -63,9 +78,14 @@ export class TiqueterasController {
   @Get('fecha/:fecha')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'cajero')
-  @ApiOperation({ summary: 'Obtener tiqueteras creadas en una fecha específica' })
+  @ApiOperation({
+    summary: 'Obtener tiqueteras creadas en una fecha específica',
+  })
   @ApiParam({ name: 'fecha', description: 'Fecha en formato YYYY-MM-DD' })
-  @ApiResponse({ status: 200, description: 'Lista de tiqueteras creadas en la fecha' })
+  @ApiResponse({
+    status: 200,
+    description: 'Lista de tiqueteras creadas en la fecha',
+  })
   findByFecha(@Param('fecha') fecha: string) {
     return this.tiqueterasService.findByFecha(fecha);
   }
@@ -76,7 +96,10 @@ export class TiqueterasController {
   @ApiOperation({ summary: 'Actualizar una tiquetera' })
   @ApiParam({ name: 'id', description: 'ID de la tiquetera' })
   @ApiResponse({ status: 200, description: 'Tiquetera actualizada' })
-  update(@Param('id') id: string, @Body() updateTiqueteraDto: UpdateTiqueteraDto) {
+  update(
+    @Param('id') id: string,
+    @Body() updateTiqueteraDto: UpdateTiqueteraDto,
+  ) {
     return this.tiqueterasService.update(id, updateTiqueteraDto);
   }
 
@@ -97,14 +120,14 @@ export class TiqueterasController {
   @ApiParam({ name: 'id', description: 'ID de la tiquetera' })
   @ApiResponse({ status: 200, description: 'Tiquetera recargada' })
   cargarSaldo(
-    @Param('id') id: string, 
-    @Body() createMovimientoDto: CreateMovimientoDto
+    @Param('id') id: string,
+    @Body() createMovimientoDto: CreateMovimientoDto,
   ) {
     return this.tiqueterasService.cargarSaldo(
-      id, 
-      createMovimientoDto.monto, 
-      createMovimientoDto.usuario_id || 'system', 
-      createMovimientoDto.descripcion
+      id,
+      createMovimientoDto.monto,
+      createMovimientoDto.usuario_id || 'system',
+      createMovimientoDto.descripcion,
     );
   }
 
@@ -116,21 +139,23 @@ export class TiqueterasController {
   @ApiResponse({ status: 200, description: 'Consumo registrado' })
   @ApiResponse({ status: 400, description: 'Error al registrar consumo' })
   registrarConsumo(
-    @Param('id') id: string, 
-    @Body() createMovimientoDto: CreateMovimientoDto
+    @Param('id') id: string,
+    @Body() createMovimientoDto: CreateMovimientoDto,
   ) {
     return this.tiqueterasService.consumirSaldo(
       id,
       createMovimientoDto.monto,
       createMovimientoDto.usuario_id || 'system',
       createMovimientoDto.pedido_id,
-      createMovimientoDto.descripcion
+      createMovimientoDto.descripcion,
     );
   }
 
   @Get(':id/movimientos')
   @UseGuards(JwtAuthGuard)
-  @ApiOperation({ summary: 'Obtener historial de movimientos de una tiquetera' })
+  @ApiOperation({
+    summary: 'Obtener historial de movimientos de una tiquetera',
+  })
   @ApiParam({ name: 'id', description: 'ID de la tiquetera' })
   @ApiResponse({ status: 200, description: 'Historial de movimientos' })
   getMovimientos(@Param('id') id: string) {
@@ -142,10 +167,7 @@ export class TiqueterasController {
   @ApiOperation({ summary: 'Validar si una tiquetera puede cubrir un consumo' })
   @ApiParam({ name: 'id', description: 'ID de la tiquetera' })
   @ApiResponse({ status: 200, description: 'Resultado de la validación' })
-  validarConsumo(
-    @Param('id') id: string,
-    @Body('monto') monto: number
-  ) {
+  validarConsumo(@Param('id') id: string, @Body('monto') monto: number) {
     return this.tiqueterasService.validarConsumo(id, monto);
   }
-} 
+}

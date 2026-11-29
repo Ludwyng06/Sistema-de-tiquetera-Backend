@@ -1,6 +1,11 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { Estado } from '../../estados/entities/estado.entity';
 
 export class CreateMesaDto {
   @IsNotEmpty()
@@ -16,8 +21,11 @@ export class CreateMesaDto {
   @IsString()
   zona?: string;
 
-  @ApiProperty({ description: 'Estado inicial de la mesa', example: 'uuid-estado' })
+  @ApiProperty({
+    description: 'Estado inicial de la mesa',
+    example: 'uuid-estado',
+  })
   @IsNotEmpty()
   @IsUUID()
   estado: string;
-} 
+}

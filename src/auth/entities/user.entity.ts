@@ -15,4 +15,4 @@ export class AuthUser {
 
   @Column()
   role: string;
-} 
+}

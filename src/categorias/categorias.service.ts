@@ -22,7 +22,9 @@ export class CategoriasService {
   }
 
   async findOne(id: string) {
-    const categoria = await this.categoriasRepository.findOne({ where: { id } });
+    const categoria = await this.categoriasRepository.findOne({
+      where: { id },
+    });
     if (!categoria) {
       throw new NotFoundException(`Categoría con ID ${id} no encontrada`);
     }
@@ -39,4 +41,4 @@ export class CategoriasService {
     const categoria = await this.findOne(id);
     return this.categoriasRepository.remove(categoria);
   }
-} 
+}

@@ -11,4 +11,4 @@ import { PreciosComidaService } from '../common/services/precios-comida.service'
   controllers: [ConfigPreciosComidasController],
   exports: [ConfigPreciosComidasService, PreciosComidaService],
 })
-export class ConfigPreciosComidasModule {} 
+export class ConfigPreciosComidasModule {}

@@ -36,10 +36,13 @@ export class CacheService {
   generateKey(prefix: string, params: Record<string, any>): string {
     const sortedParams = Object.keys(params)
       .sort()
-      .reduce((acc, key) => {
-        acc[key] = params[key];
-        return acc;
-      }, {} as Record<string, any>);
+      .reduce(
+        (acc, key) => {
+          acc[key] = params[key];
+          return acc;
+        },
+        {} as Record<string, any>,
+      );
 
     return `${prefix}:${JSON.stringify(sortedParams)}`;
   }
@@ -58,7 +61,7 @@ export class CacheService {
     try {
       // Intentar obtener desde caché
       const cachedData = await this.cacheManager.get<T>(key);
-      
+
       if (cachedData) {
         this.logger.debug(`Cache hit: ${key}`);
         return cachedData;
@@ -96,13 +99,15 @@ export class CacheService {
       // Cambiado de store.keys() a stores.get('memory').keys() o simplemente no usar patrones
       // Esta es una solución simple que funciona solo con el store de memoria
       // En una implementación real, se requeriría una solución específica para Redis
-      
+
       // Alternativa 1: Si no necesitamos patrones, podemos eliminar esta función
-      this.logger.warn(`La función invalidatePattern está deshabilitada por compatibilidad - ${pattern}`);
-      
+      this.logger.warn(
+        `La función invalidatePattern está deshabilitada por compatibilidad - ${pattern}`,
+      );
+
       // Alternativa 2: Implementar una solución específica para el store utilizado
       // Si es un store de memoria o Redis, podemos usar una implementación personalizada
-      
+
       /*
       let keys: string[] = [];
       if (this.cacheManager.store.name === 'redis') {
@@ -118,9 +123,8 @@ export class CacheService {
         await this.cacheManager.del(key);
       }
       */
-      
     } catch (error) {
       this.logger.error(`Error al invalidar patrón: ${error.message}`);
     }
   }
-} 
+}

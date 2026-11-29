@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Mesa } from './entities/mesa.entity';
@@ -18,7 +18,9 @@ export class MesasService {
   async create(createMesaDto: CreateMesaDto): Promise<Mesa> {
     const { estado: estadoId, ...rest } = createMesaDto;
 
-    const estado = await this.estadoRepository.findOne({ where: { id: estadoId } });
+    const estado = await this.estadoRepository.findOne({
+      where: { id: estadoId },
+    });
     if (!estado) {
       throw new NotFoundException(`Estado con ID "${estadoId}" no encontrado`);
     }
@@ -34,7 +36,7 @@ export class MesasService {
   async findAll() {
     return this.mesaRepository.find({
       order: { numero: 'ASC' },
-      cache: true
+      cache: true,
     });
   }
 
@@ -42,13 +44,13 @@ export class MesasService {
     const mesa = await this.mesaRepository.findOne({
       where: { id },
       relations: ['ordenes'],
-      cache: true
+      cache: true,
     });
-    
+
     if (!mesa) {
       throw new NotFoundException(`Mesa con ID ${id} no encontrada`);
     }
-    
+
     return mesa;
   }
 
@@ -65,9 +67,13 @@ export class MesasService {
 
     const newEstadoId = estado_id || estadoId;
     if (newEstadoId) {
-      const estado = await this.estadoRepository.findOne({ where: { id: newEstadoId } });
+      const estado = await this.estadoRepository.findOne({
+        where: { id: newEstadoId },
+      });
       if (!estado) {
-        throw new NotFoundException(`Estado con ID "${newEstadoId}" no encontrado`);
+        throw new NotFoundException(
+          `Estado con ID "${newEstadoId}" no encontrado`,
+        );
       }
       mesa.estadoId = estado.id;
     }
@@ -81,4 +87,4 @@ export class MesasService {
       throw new NotFoundException(`Mesa con ID "${id}" no encontrada`);
     }
   }
-} 
+}

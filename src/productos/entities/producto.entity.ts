@@ -1,4 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import { Categoria } from '../../categorias/entities/categoria.entity';
 
 @Entity('productos')
@@ -15,7 +23,7 @@ export class Producto {
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   precio: number;
 
-  @ManyToOne(() => Categoria, categoria => categoria.productos)
+  @ManyToOne(() => Categoria, (categoria) => categoria.productos)
   @JoinColumn({ name: 'categoria_id' })
   categoria: Categoria;
 
@@ -27,4 +35,4 @@ export class Producto {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
-} 
+}

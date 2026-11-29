@@ -10,8 +10,12 @@ export interface CacheOptions {
 
 export const Cache = (options: CacheOptions = {}) => {
   return (target: any, propertyKey: string, descriptor: PropertyDescriptor) => {
-    SetMetadata(CACHE_KEY, options.key || propertyKey)(target, propertyKey, descriptor);
+    SetMetadata(CACHE_KEY, options.key || propertyKey)(
+      target,
+      propertyKey,
+      descriptor,
+    );
     SetMetadata(CACHE_TTL, options.ttl)(target, propertyKey, descriptor);
     return descriptor;
   };
-}; 
+};

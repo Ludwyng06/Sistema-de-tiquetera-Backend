@@ -1,4 +1,11 @@
-import { IsNotEmpty, IsUUID, IsEnum, IsNumber, IsOptional, Min } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsUUID,
+  IsEnum,
+  IsNumber,
+  IsOptional,
+  Min,
+} from 'class-validator';
 
 export class CreatePagoDto {
   @IsUUID()
@@ -9,12 +16,12 @@ export class CreatePagoDto {
   @IsNotEmpty()
   metodo_pago: 'tiquetera' | 'efectivo';
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @IsNotEmpty()
   @Min(0)
   monto: number;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @IsOptional()
   @Min(0)
   monto_efectivo?: number;
@@ -23,8 +30,8 @@ export class CreatePagoDto {
   @IsOptional()
   tiquetera_id?: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @IsOptional()
   @Min(0)
   vuelto?: number;
-} 
+}

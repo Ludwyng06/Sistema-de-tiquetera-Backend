@@ -5,11 +5,9 @@ import { CategoriasController } from './categorias.controller';
 import { CategoriasService } from './categorias.service';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Categoria])
-  ],
+  imports: [TypeOrmModule.forFeature([Categoria])],
   controllers: [CategoriasController],
   providers: [CategoriasService],
-  exports: [CategoriasService]
+  exports: [CategoriasService],
 })
-export class CategoriasModule {} 
+export class CategoriasModule {}

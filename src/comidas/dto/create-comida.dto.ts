@@ -1,16 +1,26 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsInt,
+  Min,
+} from 'class-validator';
 
 export class CreateComidaDto {
   @IsNotEmpty()
+  @IsString()
   nombre: string;
 
   @IsOptional()
   @IsString()
   descripcion?: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   precio: number;
 
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   tipo_comida_id: number;
-} 
+}

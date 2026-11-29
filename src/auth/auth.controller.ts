@@ -17,13 +17,12 @@ export class AuthController {
     schema: {
       example: {
         username: 'admin1',
-        password: 'tu_contraseña'
-      }
-    }
+        password: 'tu_contraseña',
+      },
+    },
   })
   @ApiResponse({ status: 201, description: 'Token JWT y datos del usuario.' })
   async login(@Body() loginDto: LoginDto) {
-    this.logger.log(`Recibiendo petición de login: ${JSON.stringify(loginDto)}`);
     try {
       const result = await this.authService.login(loginDto);
       this.logger.log('Login exitoso');
@@ -40,13 +39,12 @@ export class AuthController {
     schema: {
       example: {
         cedula: '1234567890',
-        pin: '1234'
-      }
-    }
+        pin: '1234',
+      },
+    },
   })
   @ApiResponse({ status: 201, description: 'Token JWT y datos del usuario.' })
   async loginWithPin(@Body() loginPinDto: LoginPinDto) {
-    this.logger.log(`Recibiendo petición de login con PIN: ${JSON.stringify(loginPinDto)}`);
     try {
       const result = await this.authService.loginWithPin(loginPinDto);
       this.logger.log('Login con PIN exitoso');
@@ -56,4 +54,4 @@ export class AuthController {
       throw error;
     }
   }
-} 
+}

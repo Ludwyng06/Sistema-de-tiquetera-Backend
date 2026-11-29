@@ -7,11 +7,9 @@ import { Pedido } from '../pedidos/entities/pedido.entity';
 import { Tiquetera } from '../tiqueteras/entities/tiquetera.entity';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Pago, Pedido, Tiquetera])
-  ],
+  imports: [TypeOrmModule.forFeature([Pago, Pedido, Tiquetera])],
   controllers: [PagosController],
   providers: [PagosService],
-  exports: [PagosService]
+  exports: [PagosService],
 })
-export class PagosModule {} 
+export class PagosModule {}

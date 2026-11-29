@@ -11,10 +11,10 @@ import { CommonModule } from '../common/common.module';
   imports: [
     TypeOrmModule.forFeature([Tiquetera, MovimientoTiquetera]),
     UsersModule,
-    CommonModule
+    CommonModule,
   ],
   controllers: [TiqueterasController],
   providers: [TiqueterasService],
-  exports: [TiqueterasService]
+  exports: [TiqueterasService],
 })
-export class TiqueterasModule {} 
+export class TiqueterasModule {}

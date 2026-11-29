@@ -10,7 +10,10 @@ export class EstadoService {
     private readonly estadoRepository: Repository<Estado>,
   ) {}
 
-  async create(createEstadoDto: { nombre: string; descripcion?: string }): Promise<Estado> {
+  async create(createEstadoDto: {
+    nombre: string;
+    descripcion?: string;
+  }): Promise<Estado> {
     const estado = this.estadoRepository.create(createEstadoDto);
     return await this.estadoRepository.save(estado);
   }
@@ -27,7 +30,10 @@ export class EstadoService {
     return estado;
   }
 
-  async update(id: string, updateEstadoDto: { nombre: string; descripcion?: string }): Promise<Estado> {
+  async update(
+    id: string,
+    updateEstadoDto: { nombre: string; descripcion?: string },
+  ): Promise<Estado> {
     const estado = await this.findOne(id);
     Object.assign(estado, updateEstadoDto);
     return await this.estadoRepository.save(estado);
@@ -37,4 +43,4 @@ export class EstadoService {
     const estado = await this.findOne(id);
     await this.estadoRepository.remove(estado);
   }
-} 
+}

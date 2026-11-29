@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, OneToMany, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  OneToMany,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import { Producto } from '../../productos/entities/producto.entity';
 
 @Entity('categorias')
@@ -12,7 +19,7 @@ export class Categoria {
   @Column({ type: 'text', nullable: true })
   descripcion: string;
 
-  @OneToMany(() => Producto, producto => producto.categoria)
+  @OneToMany(() => Producto, (producto) => producto.categoria)
   productos: Producto[];
 
   @CreateDateColumn({ name: 'created_at' })
@@ -20,4 +27,4 @@ export class Categoria {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
-} 
+}

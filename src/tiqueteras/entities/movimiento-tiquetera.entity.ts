@@ -1,10 +1,17 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  CreateDateColumn,
+} from 'typeorm';
 import { Tiquetera } from './tiquetera.entity';
 
 export enum TipoMovimiento {
   CARGA = 'carga',
   CONSUMO = 'consumo',
-  AJUSTE = 'ajuste'
+  AJUSTE = 'ajuste',
 }
 
 @Entity('movimientos_tiquetera')
@@ -12,7 +19,7 @@ export class MovimientoTiquetera {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => Tiquetera, tiquetera => tiquetera.id)
+  @ManyToOne(() => Tiquetera, (tiquetera) => tiquetera.id)
   @JoinColumn()
   tiquetera: Tiquetera;
 
@@ -23,7 +30,7 @@ export class MovimientoTiquetera {
     type: 'enum',
     enum: TipoMovimiento,
     enumName: 'tipo_movimiento',
-    nullable: true
+    nullable: true,
   })
   tipo: TipoMovimiento;
 
@@ -44,10 +51,10 @@ export class MovimientoTiquetera {
 
   @Column({ nullable: true })
   usuario_id: string;
-  
+
   @Column({ nullable: true })
   referencia: string;
-  
+
   @CreateDateColumn()
   fecha: Date;
-} 
+}

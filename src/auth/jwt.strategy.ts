@@ -9,15 +9,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: configService.get('JWT_SECRET') || 'hard_coded_secret_key_for_development',
+      secretOrKey: configService.getOrThrow<string>('JWT_SECRET'),
     });
   }
 
   async validate(payload: any) {
-    return { 
-      id: payload.sub, 
+    return {
+      id: payload.sub,
       username: payload.username,
-      role: payload.role 
+      role: payload.role,
     };
   }
-} 
+}

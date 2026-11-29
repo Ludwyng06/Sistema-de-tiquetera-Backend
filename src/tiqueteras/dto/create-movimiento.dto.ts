@@ -5,7 +5,7 @@ import { TipoMovimiento } from '../entities/movimiento-tiquetera.entity';
 export class CreateMovimientoDto {
   @ApiProperty({
     example: '123e4567-e89b-12d3-a456-426614174000',
-    description: 'ID de la tiquetera asociada al movimiento'
+    description: 'ID de la tiquetera asociada al movimiento',
   })
   @IsString()
   tiquetera_id: string;
@@ -13,14 +13,15 @@ export class CreateMovimientoDto {
   @ApiProperty({
     example: 'carga',
     description: 'Tipo de movimiento',
-    enum: TipoMovimiento
+    enum: TipoMovimiento,
   })
   @IsEnum(TipoMovimiento)
   tipo: TipoMovimiento;
 
   @ApiProperty({
     example: 50,
-    description: 'Monto del movimiento (positivo para cargas, negativo para consumos)'
+    description:
+      'Monto del movimiento (positivo para cargas, negativo para consumos)',
   })
   @IsNumber()
   monto: number;
@@ -28,7 +29,7 @@ export class CreateMovimientoDto {
   @ApiProperty({
     example: '123e4567-e89b-12d3-a456-426614174000',
     description: 'ID del pedido asociado (opcional)',
-    required: false
+    required: false,
   })
   @IsString()
   @IsOptional()
@@ -37,7 +38,7 @@ export class CreateMovimientoDto {
   @ApiProperty({
     example: 'Carga inicial',
     description: 'Descripción del movimiento',
-    required: false
+    required: false,
   })
   @IsString()
   @IsOptional()
@@ -46,7 +47,7 @@ export class CreateMovimientoDto {
   @ApiProperty({
     example: '123e4567-e89b-12d3-a456-426614174000',
     description: 'ID del usuario que realiza el movimiento',
-    required: false
+    required: false,
   })
   @IsString()
   @IsOptional()
@@ -55,9 +56,9 @@ export class CreateMovimientoDto {
   @ApiProperty({
     example: 'orden-123',
     description: 'Referencia adicional del movimiento (ej: orden, factura)',
-    required: false
+    required: false,
   })
   @IsString()
   @IsOptional()
   referencia?: string;
-} 
+}

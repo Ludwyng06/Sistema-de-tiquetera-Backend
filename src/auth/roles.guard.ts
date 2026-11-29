@@ -21,9 +21,11 @@ export class RolesGuard implements CanActivate {
 
     // Obtener request y usuario de la solicitud
     const { user } = context.switchToHttp().getRequest();
-    
-    this.logger.debug(`Verificando roles. Usuario: ${JSON.stringify(user)}, Roles requeridos: ${JSON.stringify(requiredRoles)}`);
-    
+
+    this.logger.debug(
+      `Verificando roles. userId: ${user?.id}, role: ${user?.role}`,
+    );
+
     // Si no hay usuario (no autenticado), no permitir acceso
     if (!user) {
       this.logger.warn('No se encontró usuario en la solicitud');
@@ -31,12 +33,14 @@ export class RolesGuard implements CanActivate {
     }
 
     // Verificar si el usuario tiene alguno de los roles requeridos
-    const hasRole = requiredRoles.some(role => role === user.role);
-    
+    const hasRole = requiredRoles.some((role) => role === user.role);
+
     if (!hasRole) {
-      this.logger.warn(`El usuario no tiene los roles requeridos. Rol actual: ${user.role}, Roles requeridos: ${JSON.stringify(requiredRoles)}`);
+      this.logger.warn(
+        `El usuario no tiene los roles requeridos. Rol actual: ${user.role}, Roles requeridos: ${JSON.stringify(requiredRoles)}`,
+      );
     }
-    
+
     return hasRole;
   }
-} 
+}

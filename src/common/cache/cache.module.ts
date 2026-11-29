@@ -11,7 +11,7 @@ import { CacheService } from '../services/cache.service';
       inject: [ConfigService],
       useFactory: async (configService: ConfigService) => {
         const useRedis = configService.get('CACHE_REDIS_ENABLED') === 'true';
-        
+
         if (useRedis) {
           return {
             store: redisStore,
@@ -21,7 +21,7 @@ import { CacheService } from '../services/cache.service';
             max: configService.get('CACHE_MAX_ITEMS', 100),
           };
         }
-        
+
         // Fallback a caché en memoria si no está configurado Redis
         return {
           ttl: configService.get('CACHE_TTL', 300),
@@ -33,4 +33,4 @@ import { CacheService } from '../services/cache.service';
   providers: [CacheService],
   exports: [NestCacheModule, CacheService],
 })
-export class CacheModule {} 
+export class CacheModule {}

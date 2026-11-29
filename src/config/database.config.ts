@@ -1,6 +1,5 @@
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import * as dotenv from 'dotenv';
-import { join } from 'path';
 import { User } from '../users/entities/user.entity';
 import { Mesa } from '../mesas/entities/mesa.entity';
 import { Tiquetera } from '../tiqueteras/entities/tiquetera.entity';
@@ -18,16 +17,8 @@ export const databaseConfig: TypeOrmModuleOptions = {
   username: process.env.DB_USERNAME || 'postgres',
   password: process.env.DB_PASSWORD || '1234',
   database: process.env.DB_DATABASE || 'tiquetera_prod',
-  entities: [
-    User,
-    Mesa,
-    Tiquetera,
-    Categoria,
-    Producto,
-    Orden,
-    Pedido
-  ],
+  entities: [User, Mesa, Tiquetera, Categoria, Producto, Orden, Pedido],
   autoLoadEntities: false,
   synchronize: false,
-  logging: process.env.NODE_ENV !== 'production'
-}; 
+  logging: process.env.NODE_ENV !== 'production',
+};

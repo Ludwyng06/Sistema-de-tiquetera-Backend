@@ -4,8 +4,6 @@ import { Repository } from 'typeorm';
 import { Pedido } from './entities/pedido.entity';
 import { CreatePedidoDto } from './dto/create-pedido.dto';
 import { UpdatePedidoDto } from './dto/update-pedido.dto';
-import { Producto } from '../productos/entities/producto.entity';
-import { SelectQueryBuilder } from 'typeorm';
 
 @Injectable()
 export class PedidosService {
@@ -15,7 +13,15 @@ export class PedidosService {
   ) {}
 
   async create(createPedidoDto: CreatePedidoDto) {
-    const pedido = this.pedidosRepository.create(createPedidoDto);
+    const { ordenId, clienteId, metodoPago, total, observaciones } =
+      createPedidoDto;
+    const pedido = this.pedidosRepository.create({
+      orden_id: ordenId,
+      cliente_id: clienteId,
+      metodo_pago: metodoPago,
+      total,
+      observaciones,
+    });
     const savedPedido = await this.pedidosRepository.save(pedido);
 
     return this.findOne(savedPedido.id);
@@ -25,15 +31,15 @@ export class PedidosService {
     return this.pedidosRepository.find({
       relations: ['cliente', 'orden'],
       order: {
-        created_at: 'DESC'
-      }
+        created_at: 'DESC',
+      },
     });
   }
 
   async findOne(id: string) {
     const pedido = await this.pedidosRepository.findOne({
       where: { id },
-      relations: ['cliente', 'orden']
+      relations: ['cliente', 'orden'],
     });
 
     if (!pedido) {
@@ -48,8 +54,8 @@ export class PedidosService {
       where: { orden: { id: ordenId } },
       relations: ['cliente'],
       order: {
-        created_at: 'DESC'
-      }
+        created_at: 'DESC',
+      },
     });
   }
 
@@ -58,29 +64,41 @@ export class PedidosService {
       where: { cliente: { id: clienteId } },
       relations: ['orden'],
       order: {
-        created_at: 'DESC'
-      }
+        created_at: 'DESC',
+      },
     });
   }
 
   async update(id: string, updatePedidoDto: UpdatePedidoDto) {
     const pedido = await this.findOne(id);
-    
+
     // Actualizar pedido
-    this.pedidosRepository.merge(pedido, updatePedidoDto);
-    const updatedPedido = await this.pedidosRepository.save(pedido);
+    const {
+      ordenId,
+      clienteId,
+      metodoPago,
+      productos: _productos,
+      ...data
+    } = updatePedidoDto;
+    this.pedidosRepository.merge(pedido, {
+      ...data,
+      ...(ordenId !== undefined ? { orden_id: ordenId } : {}),
+      ...(clienteId !== undefined ? { cliente_id: clienteId } : {}),
+      ...(metodoPago !== undefined ? { metodo_pago: metodoPago } : {}),
+    });
+    await this.pedidosRepository.save(pedido);
 
     return this.findOne(id);
   }
 
   async remove(id: string) {
     const pedido = await this.findOne(id);
-    
+
     // Eliminar pedido
     return this.pedidosRepository.remove(pedido);
   }
 
-  async getTopProductosVendidos(limit: number = 5) {
+  async getTopProductosVendidos(_limit: number = 5) {
     // Elimino la lógica relacionada con PedidoProducto
   }
-} 
+}

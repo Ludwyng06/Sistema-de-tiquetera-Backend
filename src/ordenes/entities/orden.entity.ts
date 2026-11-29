@@ -1,8 +1,17 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  CreateDateColumn,
+  UpdateDateColumn,
+  OneToMany,
+} from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Mesa } from '../../mesas/entities/mesa.entity';
 import { OrdenCliente } from './orden-cliente.entity';
-import { Pedido } from 'src/pedidos/entities/pedido.entity';
+import { Pedido } from '../../pedidos/entities/pedido.entity';
 
 // Nueva entidad para estados de orden
 @Entity('estados_ordenes')
@@ -35,7 +44,7 @@ export class Orden {
   @JoinColumn({ name: 'estado_orden_id' })
   estadoOrden: EstadoOrden;
 
-  @Column({type: 'decimal', precision: 10, scale: 2, nullable: true})
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
   total: number;
 
   @CreateDateColumn()

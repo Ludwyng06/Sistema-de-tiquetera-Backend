@@ -10,4 +10,4 @@ import { EstadosController } from './estados.controller';
   controllers: [EstadosController],
   exports: [EstadoService],
 })
-export class EstadosModule {} 
+export class EstadosModule {}

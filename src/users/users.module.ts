@@ -10,4 +10,4 @@ import { User } from './entities/user.entity';
   controllers: [UsersController],
   exports: [UsersService, TypeOrmModule.forFeature([User])],
 })
-export class UsersModule {} 
+export class UsersModule {}

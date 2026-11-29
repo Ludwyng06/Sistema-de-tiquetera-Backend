@@ -1,4 +1,10 @@
-﻿import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+﻿import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('tiqueteras')
@@ -37,12 +43,26 @@ export class Tiquetera {
   @Column({ name: 'fecha_vencimiento', nullable: true })
   fechaVencimiento: Date;
 
-  @Column('decimal', { name: 'price', precision: 10, scale: 2, default: 225000 })
+  @Column('decimal', {
+    name: 'price',
+    precision: 10,
+    scale: 2,
+    default: 225000,
+  })
   price: number;
 
-  @Column({ name: 'created_at', type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
+  @Column({
+    name: 'created_at',
+    type: 'timestamp',
+    default: () => 'CURRENT_TIMESTAMP',
+  })
   fechaCreacion: Date;
 
-  @Column({ name: 'updated_at', type: 'timestamp', default: () => 'CURRENT_TIMESTAMP', onUpdate: 'CURRENT_TIMESTAMP' })
+  @Column({
+    name: 'updated_at',
+    type: 'timestamp',
+    default: () => 'CURRENT_TIMESTAMP',
+    onUpdate: 'CURRENT_TIMESTAMP',
+  })
   fechaActualizacion: Date;
 }

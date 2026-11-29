@@ -16,7 +16,6 @@ import { ConfigPreciosComidasModule } from './config-precios-comidas/config-prec
 
 // Importaciones explícitas de entidades
 import { User } from './users/entities/user.entity';
-import { AuthUser } from './auth/entities/user.entity';
 import { Mesa } from './mesas/entities/mesa.entity';
 import { Categoria } from './categorias/entities/categoria.entity';
 import { Producto } from './productos/entities/producto.entity';
@@ -49,9 +48,21 @@ import { ConfigPreciosComidas } from './config-precios-comidas/config-precios-co
         password: configService.get('DB_PASSWORD', 'postgres'),
         database: configService.get('DB_DATABASE', 'tiquetera'),
         entities: [
-          User, Mesa, Categoria, Producto, Pedido, Tiquetera, MovimientoTiquetera, Orden, Estado,
-          OrdenCliente, OrdenClienteProducto, TipoComida, Comida, EstadoOrden,
-          ConfigPreciosComidas
+          User,
+          Mesa,
+          Categoria,
+          Producto,
+          Pedido,
+          Tiquetera,
+          MovimientoTiquetera,
+          Orden,
+          Estado,
+          OrdenCliente,
+          OrdenClienteProducto,
+          TipoComida,
+          Comida,
+          EstadoOrden,
+          ConfigPreciosComidas,
         ],
         synchronize: true,
       }),
@@ -71,4 +82,4 @@ import { ConfigPreciosComidas } from './config-precios-comidas/config-precios-co
     ConfigPreciosComidasModule,
   ],
 })
-export class AppModule {} 
+export class AppModule {}

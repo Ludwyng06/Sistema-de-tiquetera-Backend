@@ -16,4 +16,4 @@ export class TipoComida {
   @OneToMany(() => Comida, (comida) => comida.tipoComida)
   // @Exclude()
   comidas: Comida[];
-} 
+}

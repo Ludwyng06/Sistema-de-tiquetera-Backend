@@ -13,9 +13,9 @@ describe('PedidosService', () => {
     id: '1',
     ordenId: '1',
     clienteId: '1',
-    metodoPago: 'efectivo' as 'efectivo',
+    metodoPago: 'efectivo' as const,
     total: 100,
-    productos: []
+    productos: [],
   };
 
   beforeEach(async () => {
@@ -30,14 +30,16 @@ describe('PedidosService', () => {
             find: jest.fn().mockResolvedValue([mockPedido]),
             findOne: jest.fn().mockResolvedValue(mockPedido),
             merge: jest.fn(),
-            remove: jest.fn().mockResolvedValue(mockPedido)
-          }
-        }
-      ]
+            remove: jest.fn().mockResolvedValue(mockPedido),
+          },
+        },
+      ],
     }).compile();
 
     service = module.get<PedidosService>(PedidosService);
-    pedidoRepository = module.get<Repository<Pedido>>(getRepositoryToken(Pedido));
+    pedidoRepository = module.get<Repository<Pedido>>(
+      getRepositoryToken(Pedido),
+    );
   });
 
   it('should be defined', () => {
@@ -49,14 +51,20 @@ describe('PedidosService', () => {
       const createPedidoDto = {
         ordenId: '1',
         clienteId: '1',
-        metodoPago: 'efectivo' as 'efectivo',
+        metodoPago: 'efectivo' as const,
         total: 100,
-        productos: []
+        productos: [],
       };
 
       const result = await service.create(createPedidoDto);
       expect(result).toEqual(mockPedido);
-      expect(pedidoRepository.create).toHaveBeenCalledWith(createPedidoDto);
+      expect(pedidoRepository.create).toHaveBeenCalledWith({
+        orden_id: createPedidoDto.ordenId,
+        cliente_id: createPedidoDto.clienteId,
+        metodo_pago: createPedidoDto.metodoPago,
+        total: createPedidoDto.total,
+        observaciones: undefined,
+      });
       expect(pedidoRepository.save).toHaveBeenCalled();
     });
   });
@@ -85,7 +93,7 @@ describe('PedidosService', () => {
   describe('update', () => {
     it('should update a pedido', async () => {
       const updatePedidoDto = {
-        total: 150
+        total: 150,
       };
 
       const result = await service.update('1', updatePedidoDto);
@@ -102,4 +110,4 @@ describe('PedidosService', () => {
       expect(pedidoRepository.remove).toHaveBeenCalled();
     });
   });
-}); 
+});

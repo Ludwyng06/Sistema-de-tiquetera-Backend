@@ -4,4 +4,4 @@ export class UpdateOrdenEstadoDto {
   @IsUUID()
   @IsNotEmpty()
   estadoid: string;
-} 
+}

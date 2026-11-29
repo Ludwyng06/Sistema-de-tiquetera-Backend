@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import { Pedido } from '../../pedidos/entities/pedido.entity';
 import { Tiquetera } from '../../tiqueteras/entities/tiquetera.entity';
 
@@ -37,14 +44,14 @@ export class Pago {
   @Column({
     type: 'enum',
     enum: ['pendiente', 'completado', 'cancelado'],
-    default: 'pendiente'
+    default: 'pendiente',
   })
   estado: string;
 
   @Column({
     type: 'enum',
     enum: ['pendiente', 'pagado'],
-    default: 'pendiente'
+    default: 'pendiente',
   })
   estado_pago: string;
 
@@ -53,4 +60,4 @@ export class Pago {
 
   @UpdateDateColumn({ type: 'timestamp' })
   fecha_actualizacion: Date;
-} 
+}

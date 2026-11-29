@@ -1,10 +1,26 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
 import { MesasService } from './mesas.service';
 import { CreateMesaDto } from './dto/create-mesa.dto';
 import { UpdateMesaDto } from './dto/update-mesa.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { Roles } from '../auth/roles.decorator';
-import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBearerAuth } from '@nestjs/swagger';
+import { RolesGuard } from '../auth/roles.guard';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiParam,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 
 @ApiTags('mesas')
 @ApiBearerAuth()
@@ -13,7 +29,7 @@ export class MesasController {
   constructor(private readonly mesasService: MesasService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   @ApiOperation({ summary: 'Crear una nueva mesa' })
   @ApiResponse({ status: 201, description: 'Mesa creada exitosamente' })
@@ -38,8 +54,8 @@ export class MesasController {
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard)
-  @Roles('admin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'cajero', 'mesero')
   @ApiOperation({ summary: 'Actualizar una mesa' })
   @ApiParam({ name: 'id', description: 'ID de la mesa' })
   @ApiResponse({ status: 200, description: 'Mesa actualizada' })
@@ -48,7 +64,7 @@ export class MesasController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   @ApiOperation({ summary: 'Eliminar una mesa' })
   @ApiParam({ name: 'id', description: 'ID de la mesa' })
@@ -56,4 +72,4 @@ export class MesasController {
   remove(@Param('id') id: string) {
     return this.mesasService.remove(id);
   }
-} 
+}

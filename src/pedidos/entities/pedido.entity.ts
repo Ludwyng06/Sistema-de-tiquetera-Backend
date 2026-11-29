@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Orden } from '../../ordenes/entities/orden.entity';
 
@@ -7,13 +14,13 @@ export class Pedido {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => Orden, orden => orden.pedidos)
+  @ManyToOne(() => Orden, (orden) => orden.pedidos)
   orden: Orden;
 
   @Column()
   orden_id: string;
 
-  @ManyToOne(() => User, user => user.pedidos)
+  @ManyToOne(() => User, (user) => user.pedidos)
   cliente: User;
 
   @Column()
@@ -28,7 +35,7 @@ export class Pedido {
   @Column({
     type: 'enum',
     enum: ['pagado', 'pendiente'],
-    default: 'pendiente'
+    default: 'pendiente',
   })
   estado_pago: 'pagado' | 'pendiente';
 
@@ -43,4 +50,4 @@ export class Pedido {
 
   @UpdateDateColumn()
   updated_at: Date;
-} 
+}

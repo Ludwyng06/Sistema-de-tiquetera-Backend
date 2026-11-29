@@ -1,4 +1,15 @@
-import { IsArray, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  ValidateNested,
+  IsInt,
+  Min,
+  ArrayNotEmpty,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 class ProductoAdicionalDto {
@@ -6,7 +17,8 @@ class ProductoAdicionalDto {
   @IsNotEmpty()
   producto_id: string;
 
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   @IsOptional()
   cantidad?: number;
 }
@@ -62,5 +74,6 @@ export class CreateOrdenDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ClienteOrdenDto)
+  @ArrayNotEmpty()
   clientes: ClienteOrdenDto[];
-} 
+}

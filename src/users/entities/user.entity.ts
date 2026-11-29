@@ -1,5 +1,12 @@
 // Este archivo define la entidad de usuario para el sistema - importante no renombrar esta clase
-import { Entity, PrimaryGeneratedColumn, Column, OneToMany, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  OneToMany,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import { Pedido } from '../../pedidos/entities/pedido.entity';
 import { Orden } from '../../ordenes/entities/orden.entity';
 
@@ -7,7 +14,7 @@ export enum UserRole {
   ADMIN = 'admin',
   CAJERO = 'cajero',
   MESERO = 'mesero',
-  CLIENTE = 'cliente'
+  CLIENTE = 'cliente',
 }
 
 @Entity('users')
@@ -44,20 +51,25 @@ export class User {
     return this.rol;
   }
 
+  toJSON() {
+    const { contrasena: _contrasena, ...user } = this;
+    return user;
+  }
+
   @Column({
     type: 'enum',
     enum: UserRole,
-    enumName: 'user_role'
+    enumName: 'user_role',
   })
   rol: UserRole;
 
   @Column({ default: true })
   activo: boolean;
 
-  @OneToMany(() => Pedido, pedido => pedido.cliente)
+  @OneToMany(() => Pedido, (pedido) => pedido.cliente)
   pedidos: Pedido[];
 
-  @OneToMany(() => Orden, orden => orden.mesero)
+  @OneToMany(() => Orden, (orden) => orden.mesero)
   ordenes: Orden[];
 
   @CreateDateColumn({ name: 'created_at' })
@@ -65,4 +77,4 @@ export class User {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
-} 
+}

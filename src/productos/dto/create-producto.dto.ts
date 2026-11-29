@@ -1,4 +1,11 @@
-import { IsString, IsNumber, IsOptional, IsUUID, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  IsOptional,
+  IsUUID,
+  IsBoolean,
+  Min,
+} from 'class-validator';
 
 export class CreateProductoDto {
   @IsString()
@@ -8,7 +15,8 @@ export class CreateProductoDto {
   @IsOptional()
   descripcion?: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   precio: number;
 
   @IsUUID()
@@ -17,4 +25,4 @@ export class CreateProductoDto {
   @IsBoolean()
   @IsOptional()
   disponible?: boolean;
-} 
+}

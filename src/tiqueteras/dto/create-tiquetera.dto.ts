@@ -1,37 +1,47 @@
-import { IsNumber, IsString, IsOptional, IsDate, IsBoolean } from 'class-validator';
+import {
+  IsNumber,
+  IsUUID,
+  IsOptional,
+  IsDate,
+  IsBoolean,
+  IsInt,
+  Min,
+} from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
 export class CreateTiqueteraDto {
   @ApiProperty({
     example: 'uuid-del-cliente',
-    description: 'ID del cliente asociado a la tiquetera'
+    description: 'ID del cliente asociado a la tiquetera',
   })
-  @IsString()
+  @IsUUID()
   cliente_id: string;
 
   @ApiProperty({
     example: 30,
     description: 'Cantidad de tickets/comidas que el cliente puede consumir',
-    default: 30
+    default: 30,
   })
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   saldoInicial: number;
 
   @ApiProperty({
     example: 225000,
     description: 'Precio pagado por la tiquetera en pesos',
     default: 225000,
-    required: false
+    required: false,
   })
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
   @IsOptional()
   price?: number;
 
   @ApiProperty({
     example: '2023-12-31',
     description: 'Fecha de vencimiento de la tiquetera (opcional)',
-    required: false
+    required: false,
   })
   @IsDate()
   @Type(() => Date)
@@ -42,9 +52,9 @@ export class CreateTiqueteraDto {
     example: true,
     description: 'Indica si la tiquetera está activa',
     default: true,
-    required: false
+    required: false,
   })
   @IsBoolean()
   @IsOptional()
   activa?: boolean;
-} 
+}

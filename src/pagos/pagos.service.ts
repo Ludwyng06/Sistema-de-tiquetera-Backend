@@ -1,6 +1,10 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, Between } from 'typeorm';
 import { Pago } from './entities/pago.entity';
 import { Pedido } from '../pedidos/entities/pedido.entity';
 import { Tiquetera } from '../tiqueteras/entities/tiquetera.entity';
@@ -15,7 +19,7 @@ export class PagosService {
     private readonly pedidoRepository: Repository<Pedido>,
     @InjectRepository(Tiquetera)
     private readonly tiqueteraRepository: Repository<Tiquetera>,
-    private dataSource: DataSource
+    private dataSource: DataSource,
   ) {}
 
   async procesarPago(datosPago: CreatePagoDto) {
@@ -37,8 +41,45 @@ export class PagosService {
         throw new BadRequestException('El pedido ya está pagado');
       }
 
+      if (
+        !Number.isFinite(datosPago.monto) ||
+        datosPago.monto < 0 ||
+        Math.round(datosPago.monto * 100) !==
+          Math.round(Number(pedido.total) * 100)
+      ) {
+        throw new BadRequestException(
+          'El monto debe coincidir con el total del pedido',
+        );
+      }
+      if (datosPago.metodo_pago === 'tiquetera' && !datosPago.tiquetera_id) {
+        throw new BadRequestException('Debe indicar la tiquetera');
+      }
+      const monto = Math.round(datosPago.monto * 100) / 100;
+      let vuelto: number | undefined;
+      if (
+        datosPago.metodo_pago === 'efectivo' &&
+        datosPago.monto_efectivo !== undefined
+      ) {
+        if (
+          !Number.isFinite(datosPago.monto_efectivo) ||
+          Math.round(datosPago.monto_efectivo * 100) < Math.round(monto * 100)
+        ) {
+          throw new BadRequestException(
+            'El efectivo recibido no cubre el monto',
+          );
+        }
+        vuelto =
+          (Math.round(datosPago.monto_efectivo * 100) -
+            Math.round(monto * 100)) /
+          100;
+      }
+
       const pago = this.pagoRepository.create({
         ...datosPago,
+        monto,
+        vuelto,
+        estado: 'completado',
+        estado_pago: 'pagado',
         pedido,
       });
 
@@ -49,6 +90,11 @@ export class PagosService {
 
         if (!tiquetera) {
           throw new BadRequestException('Tiquetera no encontrada');
+        }
+        if (tiquetera.cliente_id !== pedido.cliente_id) {
+          throw new BadRequestException(
+            'La tiquetera no pertenece al cliente del pedido',
+          );
         }
 
         pago.tiquetera = tiquetera;
@@ -77,6 +123,9 @@ export class PagosService {
     if (!pago) {
       throw new NotFoundException('Pago no encontrado');
     }
+    if (pago.estado === 'cancelado') {
+      return pago;
+    }
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -84,11 +133,12 @@ export class PagosService {
 
     try {
       pago.estado = 'cancelado';
+      pago.estado_pago = 'pendiente';
       if (pago.pedido) {
         pago.pedido.estado_pago = 'pendiente';
         await queryRunner.manager.save(pago.pedido);
       }
-      
+
       const pagoActualizado = await queryRunner.manager.save(pago);
       await queryRunner.commitTransaction();
       return pagoActualizado;
@@ -101,9 +151,15 @@ export class PagosService {
   }
 
   async obtenerPagosPorFecha(fecha: Date) {
+    if (Number.isNaN(fecha.getTime())) {
+      throw new BadRequestException('Fecha inválida');
+    }
+    const dia = fecha.toISOString().slice(0, 10);
+    const inicio = new Date(`${dia}T00:00:00-05:00`);
+    const fin = new Date(`${dia}T23:59:59.999-05:00`);
     return this.pagoRepository.find({
       where: {
-        fecha_creacion: fecha,
+        fecha_creacion: Between(inicio, fin),
       },
       relations: ['pedido', 'tiquetera'],
     });
@@ -117,4 +173,4 @@ export class PagosService {
       relations: ['pedido', 'tiquetera'],
     });
   }
-} 
+}

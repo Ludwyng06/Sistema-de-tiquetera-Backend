@@ -10,9 +10,9 @@ describe('PedidosController', () => {
     id: '1',
     ordenId: '1',
     clienteId: '1',
-    metodoPago: 'efectivo' as 'efectivo',
+    metodoPago: 'efectivo' as const,
     total: 100,
-    productos: []
+    productos: [],
   };
 
   const mockPedidoService = {
@@ -22,7 +22,7 @@ describe('PedidosController', () => {
     findByOrden: jest.fn().mockResolvedValue([mockPedido]),
     findByCliente: jest.fn().mockResolvedValue([mockPedido]),
     update: jest.fn().mockResolvedValue(mockPedido),
-    remove: jest.fn().mockResolvedValue(mockPedido)
+    remove: jest.fn().mockResolvedValue(mockPedido),
   };
 
   beforeEach(async () => {
@@ -31,9 +31,9 @@ describe('PedidosController', () => {
       providers: [
         {
           provide: PedidosService,
-          useValue: mockPedidoService
-        }
-      ]
+          useValue: mockPedidoService,
+        },
+      ],
     }).compile();
 
     controller = module.get<PedidosController>(PedidosController);
@@ -49,9 +49,9 @@ describe('PedidosController', () => {
       const createPedidoDto = {
         ordenId: '1',
         clienteId: '1',
-        metodoPago: 'efectivo' as 'efectivo',
+        metodoPago: 'efectivo' as const,
         total: 100,
-        productos: []
+        productos: [],
       };
 
       const result = await controller.create(createPedidoDto);
@@ -95,7 +95,7 @@ describe('PedidosController', () => {
   describe('update', () => {
     it('should update a pedido', async () => {
       const updatePedidoDto = {
-        total: 150
+        total: 150,
       };
 
       const result = await controller.update('1', updatePedidoDto);
@@ -111,4 +111,4 @@ describe('PedidosController', () => {
       expect(service.remove).toHaveBeenCalledWith('1');
     });
   });
-}); 
+});

@@ -13,9 +13,21 @@ import { CommonModule } from '../common/common.module';
 import { ConfigPreciosComidasModule } from '../config-precios-comidas/config-precios-comidas.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Orden, OrdenCliente, OrdenClienteProducto, EstadoOrden]), MesasModule, EstadosModule, TiqueterasModule, CommonModule, ConfigPreciosComidasModule],
+  imports: [
+    TypeOrmModule.forFeature([
+      Orden,
+      OrdenCliente,
+      OrdenClienteProducto,
+      EstadoOrden,
+    ]),
+    MesasModule,
+    EstadosModule,
+    TiqueterasModule,
+    CommonModule,
+    ConfigPreciosComidasModule,
+  ],
   providers: [OrdenesService],
   controllers: [OrdenesController],
   exports: [OrdenesService],
 })
-export class OrdenesModule {} 
+export class OrdenesModule {}

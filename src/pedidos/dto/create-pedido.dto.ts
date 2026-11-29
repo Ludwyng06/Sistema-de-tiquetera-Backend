@@ -1,4 +1,14 @@
-import { IsString, IsNumber, IsEnum, IsOptional, IsArray, ValidateNested, IsUUID } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  IsEnum,
+  IsOptional,
+  IsArray,
+  ValidateNested,
+  IsUUID,
+  IsInt,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export enum MetodoPagoType {
@@ -10,10 +20,12 @@ export class CreatePedidoProductoDto {
   @IsUUID()
   productoId: string;
 
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   cantidad: number;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   precioUnitario: number;
 
   @IsString()
@@ -31,7 +43,8 @@ export class CreatePedidoDto {
   @IsEnum(MetodoPagoType)
   metodoPago: 'tiquetera' | 'efectivo';
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   total: number;
 
   @IsString()
@@ -42,4 +55,4 @@ export class CreatePedidoDto {
   @ValidateNested({ each: true })
   @Type(() => CreatePedidoProductoDto)
   productos: CreatePedidoProductoDto[];
-} 
+}

@@ -1,4 +1,11 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, OneToMany } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+  OneToMany,
+} from 'typeorm';
 import { Orden } from './orden.entity';
 import { User } from '../../users/entities/user.entity';
 import { TipoComida } from '../../comidas/entities/tipo-comida.entity';
@@ -50,4 +57,4 @@ export class OrdenCliente {
 
   @OneToMany(() => OrdenClienteProducto, (producto) => producto.ordenCliente)
   productosAdicionales: OrdenClienteProducto[];
-} 
+}

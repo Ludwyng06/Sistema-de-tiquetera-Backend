@@ -1,93 +1,59 @@
-# Tiquetera_Digital_Backend
+# Tiquetera — Backend
 
+API para gestionar usuarios, mesas, pedidos, pagos, tiqueteras y cierres de caja de un restaurante. Usa NestJS 10, TypeScript, TypeORM, PostgreSQL, Passport/JWT y Swagger. Este repositorio se publica por separado del frontend Ionic/Angular.
 
+## Requisitos e instalación
 
-## Getting started
+Node.js 22 y npm; PostgreSQL disponible con una base de datos preparada. Docker Compose v2 y k6 son opcionales para monitoreo y carga. Los scripts `.sh` requieren Bash y las herramientas de servidor correspondientes (por ejemplo, `pg_dump`).
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Desde la raíz de este repositorio:
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.com/desarrollo-de-apps2/tiquetera_digital_backend.git
-git branch -M main
-git push -uf origin main
+```sh
+npm ci
+cp .env.example .env
 ```
 
-## Integrate with your tools
+En PowerShell, usa `Copy-Item .env.example .env`. Edita `.env` con tu conexión `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE`, un `JWT_SECRET` propio y `CORS_ORIGINS` para el frontend. Revisa también `PORT` y las opciones de caché en [.env.example](.env.example). Nunca publiques `.env` ni uses credenciales de ejemplo en producción.
 
-- [ ] [Set up project integrations](https://gitlab.com/desarrollo-de-apps2/tiquetera_digital_backend/-/settings/integrations)
+## Desarrollo y scripts
 
-## Collaborate with your team
+```sh
+npm run start:dev
+```
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Por defecto, la API escucha en `http://localhost:3000/api`. Configura PostgreSQL antes de iniciar. Los scripts de Nest permiten `start`, `start:debug`, `build` y `start:prod` (requiere `dist/`). `format` aplica formato; `lint` puede modificar archivos, por lo que para revisión sin cambios se usa `npx eslint "{src,test}/**/*.ts"`.
 
-## Test and Deploy
+## Pruebas
 
-Use the built-in continuous integration in GitLab.
+| Comando | Uso |
+| --- | --- |
+| `npm test` | Pruebas unitarias Jest |
+| `npm run test:watch` / `npm run test:cov` | Modo observación / cobertura |
+| `npm run test:e2e` | E2E de la API con Jest |
+| `npm run test:integration` | Integración; requiere la BD y configuración de prueba |
+| `npm run test:load:pedidos` / `test:load:tiqueteras` / `test:load:cierre` / `test:load:rendimiento` | Escenarios k6 individuales (anteponer `npm run` a cada nombre) |
+| `npm run test:load:completo` / `npm run test:load:all` | Ejecutor combinado k6 |
+| `npm run test:load:report` / `npm run test:load:dashboard` | Resultados JSON / envío a InfluxDB local |
+| `npm run test:load -- infra/k6/run-tests.js` | Ejecutar un archivo k6 explícito |
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+Usa una BD de pruebas y usuarios precargados: las pruebas de carga crean operaciones. Exporta `K6_BASE_URL` (por defecto `http://localhost:3000/api`), `K6_MESERO_PASSWORD`, `K6_CAJERO_PASSWORD` y `K6_CLIENTE_PASSWORD` en el entorno del proceso k6. Los usuarios se configuran con `K6_MESERO_USERNAME`, `K6_CAJERO_USERNAME` y `K6_CLIENTE_USERNAME` (por defecto `mesero_test`, `cajero_test` y `cliente_test`). k6 local no carga `.env` automáticamente. Las pruebas Cypress viven en el repositorio frontend.
 
-***
+## Infraestructura y documentación
 
-# Editing this README
+`npm run monitoring:up` inicia API, InfluxDB y Grafana; `npm run monitoring:down` los detiene. Agrega a `.env` `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` y las variables k6 anteriores. `MONITORING_DB_HOST` puede cambiar el host de PostgreSQL visto desde Docker (por defecto `host.docker.internal`); la BD debe aceptar conexiones del contenedor. Grafana está en `http://localhost:3001`, InfluxDB en `http://localhost:8086` y la API en el puerto 3000. Detén la API local antes de iniciar la API del compose.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Para lanzar carga dentro del contenedor, desde este repositorio:
 
-## Suggestions for a good README
+```sh
+docker compose --env-file .env -f infra/docker-compose.monitoring.yml run --rm k6
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Estructura: `src/` contiene la API; `test/`, las pruebas; `database/`, recursos SQL; `infra/`, k6, Nginx, Grafana, compose y scripts de servidor; `docs/`, documentación técnica y planes. `infra/scripts/deploy.ps1` empaqueta builds existentes y acepta `-FrontendPath`; `backup.sh` y `security-check.sh` aceptan `FRONTEND_ROOT` cuando el frontend no está en la carpeta hermana `tiquetera-app`.
 
-## Name
-Choose a self-explaining name for your project.
+- [Guía de despliegue](docs/deployment.md)
+- [Documentación técnica](docs/DOCUMENTACION_TECNICA.md)
+- [API](docs/api-documentation.md)
+- [Backups, logs y monitoreo](docs/BACKUPS_LOGS_MONITOREO.md)
+- [Versiones y alternativas de despliegue](docs/DESPLIEGUE_VERSIONES.md)
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Las guías extensas conservan propuestas históricas; los comandos operativos actuales están en este README y `package.json`. CI verifica este repo y genera `dist/`; el despliegue a producción se prepara manualmente. Ejecución de builds, pruebas, contenedores y despliegue durante esta reubicación: **no verificado**.

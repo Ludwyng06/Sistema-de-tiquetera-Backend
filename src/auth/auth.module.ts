@@ -17,7 +17,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: async (configService: ConfigService) => ({
-        secret: configService.get('JWT_SECRET') || 'hard_coded_secret_key_for_development',
+        secret: configService.getOrThrow<string>('JWT_SECRET'),
         signOptions: { expiresIn: '1d' },
       }),
     }),
@@ -26,4 +26,4 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
   providers: [AuthService, JwtStrategy, RolesGuard, JwtAuthGuard],
   exports: [AuthService, JwtStrategy, JwtAuthGuard, RolesGuard],
 })
-export class AuthModule {} 
+export class AuthModule {}

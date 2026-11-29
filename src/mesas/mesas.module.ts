@@ -9,6 +9,6 @@ import { Estado } from '../estados/entities/estado.entity';
   imports: [TypeOrmModule.forFeature([Mesa, Estado])],
   controllers: [MesasController],
   providers: [MesasService],
-  exports: [MesasService]
+  exports: [MesasService],
 })
-export class MesasModule {} 
+export class MesasModule {}

@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { TipoComida } from './tipo-comida.entity';
 
 @Entity('comidas')
@@ -18,4 +24,4 @@ export class Comida {
   @ManyToOne(() => TipoComida, (tipoComida) => tipoComida.comidas)
   @JoinColumn({ name: 'tipo_comida_id' })
   tipoComida: TipoComida;
-} 
+}

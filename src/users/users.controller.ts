@@ -1,11 +1,29 @@
-import { Controller, Post, Body, Get, Param, UseGuards, Put, Delete, Query } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  UseGuards,
+  Put,
+  Delete,
+  Query,
+} from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { Roles } from '../auth/roles.decorator';
 import { Public } from '../auth/public.decorator';
-import { ApiTags, ApiBearerAuth, ApiBody, ApiResponse, ApiOperation, ApiParam, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiBody,
+  ApiResponse,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { RolesGuard } from '../auth/roles.guard';
 
 @ApiTags('users')
@@ -14,17 +32,18 @@ import { RolesGuard } from '../auth/roles.guard';
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
-  @Public()
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   @ApiOperation({ summary: 'Crear un nuevo usuario' })
   @ApiBody({
     schema: {
       example: {
         username: 'nuevo_usuario',
         password: 'una_contraseña_segura',
-        role: 'admin' // o 'cajero', 'mesero', 'cliente'
-      }
-    }
+        role: 'admin', // o 'cajero', 'mesero', 'cliente'
+      },
+    },
   })
   @ApiResponse({ status: 201, description: 'Usuario creado correctamente.' })
   create(@Body() createUserDto: CreateUserDto) {
@@ -44,8 +63,15 @@ export class UsersController {
   @Roles('admin', 'cajero', 'mesero')
   @Get('search')
   @ApiOperation({ summary: 'Buscar usuarios por nombre' })
-  @ApiQuery({ name: 'name', description: 'Nombre o parte del nombre a buscar', required: true })
-  @ApiResponse({ status: 200, description: 'Lista de usuarios que coinciden con la búsqueda.' })
+  @ApiQuery({
+    name: 'name',
+    description: 'Nombre o parte del nombre a buscar',
+    required: true,
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lista de usuarios que coinciden con la búsqueda.',
+  })
   search(@Query('name') name: string) {
     return this.usersService.searchByName(name);
   }
@@ -54,8 +80,15 @@ export class UsersController {
   @Roles('admin', 'cajero', 'mesero')
   @Get('search-clientes')
   @ApiOperation({ summary: 'Buscar clientes por nombre o cédula' })
-  @ApiQuery({ name: 'query', description: 'Texto a buscar en nombre o cédula', required: true })
-  @ApiResponse({ status: 200, description: 'Lista de clientes que coinciden con la búsqueda.' })
+  @ApiQuery({
+    name: 'query',
+    description: 'Texto a buscar en nombre o cédula',
+    required: true,
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lista de clientes que coinciden con la búsqueda.',
+  })
   searchClientes(@Query('query') query: string) {
     return this.usersService.searchClientes(query);
   }
@@ -64,8 +97,14 @@ export class UsersController {
   @Roles('admin', 'cajero', 'mesero')
   @Get('role/:role')
   @ApiOperation({ summary: 'Obtener usuarios por rol' })
-  @ApiParam({ name: 'role', description: 'Rol de usuario (admin, cajero, mesero, cliente)' })
-  @ApiResponse({ status: 200, description: 'Lista de usuarios con el rol especificado.' })
+  @ApiParam({
+    name: 'role',
+    description: 'Rol de usuario (admin, cajero, mesero, cliente)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lista de usuarios con el rol especificado.',
+  })
   findByRole(@Param('role') role: string) {
     return this.usersService.findByRole(role);
   }
@@ -73,7 +112,11 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @Get('search-by-pin')
   @ApiOperation({ summary: 'Buscar usuario por PIN' })
-  @ApiQuery({ name: 'pin', description: 'PIN exacto del cliente', required: true })
+  @ApiQuery({
+    name: 'pin',
+    description: 'PIN exacto del cliente',
+    required: true,
+  })
   async searchByPin(@Query('pin') pin: string) {
     const user = await this.usersService.findByPin(pin);
     if (user) {
@@ -103,9 +146,9 @@ export class UsersController {
       example: {
         password: 'nueva_contraseña_opcional',
         role: 'cajero',
-        isActive: true
-      }
-    }
+        isActive: true,
+      },
+    },
   })
   @ApiResponse({ status: 200, description: 'Usuario actualizado.' })
   update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
@@ -136,15 +179,17 @@ export class UsersController {
     return { exists: !!user };
   }
 
-  @Public()
   @Get('exists/pin/:pin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'cajero', 'mesero')
   async checkPinExists(@Param('pin') pin: string) {
     const user = await this.usersService.findByPin(pin);
     return { exists: !!user };
   }
 
-  @Public()
   @Get('find-by-pin/:pin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'cajero', 'mesero')
   async findByPin(@Param('pin') pin: string) {
     const user = await this.usersService.findByPin(pin);
     return user || null;
@@ -152,17 +197,19 @@ export class UsersController {
 
   @Public()
   @Get('cliente-nombre/:id')
-  @ApiOperation({ summary: 'Obtener solo el nombre de un cliente por ID (endpoint público)' })
+  @ApiOperation({
+    summary: 'Obtener solo el nombre de un cliente por ID (endpoint público)',
+  })
   @ApiParam({ name: 'id', description: 'ID del cliente' })
-  @ApiResponse({ 
-    status: 200, 
+  @ApiResponse({
+    status: 200,
     description: 'Nombre del cliente obtenido exitosamente',
     schema: {
       example: {
         id: 'cliente-uuid',
-        nombre: 'María López García'
-      }
-    }
+        nombre: 'María López García',
+      },
+    },
   })
   async getClienteNombre(@Param('id') id: string) {
     try {
@@ -170,13 +217,13 @@ export class UsersController {
       // Solo devolver ID y nombre para seguridad
       return {
         id: user.id,
-        nombre: user.nombre
+        nombre: user.nombre,
       };
     } catch (error) {
       return {
         id: id,
-        nombre: 'Cliente no encontrado'
+        nombre: 'Cliente no encontrado',
       };
     }
   }
-} 
+}

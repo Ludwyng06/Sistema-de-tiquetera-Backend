@@ -1,4 +1,13 @@
-import { Entity, PrimaryGeneratedColumn, Column, OneToMany, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  OneToMany,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
 import { Orden } from '../../ordenes/entities/orden.entity';
 import { User } from '../../users/entities/user.entity';
 import { Estado } from '../../estados/entities/estado.entity';
@@ -17,7 +26,10 @@ export class Mesa {
   @Column({ type: 'varchar', length: 100, default: 'General' })
   zona: string;
 
-  @ManyToOne(() => Estado, estado => estado.mesas, { eager: true, nullable: false })
+  @ManyToOne(() => Estado, (estado) => estado.mesas, {
+    eager: true,
+    nullable: false,
+  })
   @JoinColumn({ name: 'estado_id' })
   estado: Estado;
 
@@ -28,7 +40,7 @@ export class Mesa {
   @JoinColumn({ name: 'mesero_id' })
   mesero: User;
 
-  @OneToMany(() => Orden, orden => orden.mesa)
+  @OneToMany(() => Orden, (orden) => orden.mesa)
   ordenes: Orden[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
@@ -36,4 +48,4 @@ export class Mesa {
 
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamp' })
   updatedAt: Date;
-} 
+}
