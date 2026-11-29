@@ -27,6 +27,7 @@ export class ConfigPreciosComidasService {
       }
       return config;
     } catch (error) {
+      if (error instanceof NotFoundException) throw error;
       console.error('Error al obtener configuración de precios:', error);
       throw new InternalServerErrorException(
         'Error al obtener configuración de precios',
@@ -38,7 +39,10 @@ export class ConfigPreciosComidasService {
     dto: Partial<ConfigPreciosComidas>,
   ): Promise<ConfigPreciosComidas> {
     // Puedes actualizar el registro existente o insertar uno nuevo
-    const config = await this.getConfigActual();
+    const config = await this.repo.findOne({
+      where: {},
+      order: { actualizado_en: 'DESC' },
+    });
     if (config) {
       config.precio_completo = dto.precio_completo ?? config.precio_completo;
       config.porcentaje_bandeja =

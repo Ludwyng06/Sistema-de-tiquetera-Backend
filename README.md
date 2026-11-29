@@ -1,10 +1,10 @@
 # Tiquetera — Backend
 
-API para gestionar usuarios, mesas, pedidos, pagos, tiqueteras y cierres de caja de un restaurante. Usa NestJS 10, TypeScript, TypeORM, PostgreSQL, Passport/JWT y Swagger. Este repositorio se publica por separado del frontend Ionic/Angular.
+API para gestionar usuarios, mesas, pedidos, pagos, tiqueteras y cierres de caja de un restaurante. Usa NestJS 10, TypeScript, TypeORM, PostgreSQL, Passport/JWT y Swagger. Este repositorio se publica por separado del frontend Ionic/Angular. Se conservan dos formas de ejecución: la API monolítica histórica y el despliegue de demostración de microservicios descrito abajo.
 
 ## Requisitos e instalación
 
-Node.js 22 y npm; PostgreSQL disponible con una base de datos preparada. Docker Compose v2 y k6 son opcionales para monitoreo y carga. Los scripts `.sh` requieren Bash y las herramientas de servidor correspondientes (por ejemplo, `pg_dump`).
+Node.js 22 y npm; PostgreSQL disponible con una base de datos preparada para ejecutar la API monolítica. Docker Compose v2 y k6 son opcionales para monitoreo y carga. Los scripts `.sh` requieren Bash y las herramientas de servidor correspondientes (por ejemplo, `pg_dump`).
 
 Desde la raíz de este repositorio:
 
@@ -57,3 +57,48 @@ Estructura: `src/` contiene la API; `test/`, las pruebas; `database/`, recursos 
 - [Versiones y alternativas de despliegue](docs/DESPLIEGUE_VERSIONES.md)
 
 Las guías extensas conservan propuestas históricas; los comandos operativos actuales están en este README y `package.json`. CI verifica este repo y genera `dist/`; el despliegue a producción se prepara manualmente. Ejecución de builds, pruebas, contenedores y despliegue durante esta reubicación: **no verificado**.
+
+## Demostración de microservicios
+
+Este Compose levanta gateway, menú (2 réplicas), órdenes y worker de cocina, tiqueteras (3 réplicas), caja (2 nodos), PostgreSQL, Redis, RabbitMQ, Prometheus y Grafana. Es un entorno local de demostración, no un despliegue de producción ni una configuración de alta disponibilidad: todo corre en una máquina y PostgreSQL es una instancia única. Requisitos: Docker Engine con Compose v2 reciente (`up --wait`), espacio para las imágenes y volúmenes, y Node.js 22 para los scripts de la demo. Instala k6 aparte para las pruebas de carga. El control de caos desde el gateway necesita acceso al socket Docker que monta el Compose.
+
+Desde esta carpeta, prepara configuración local:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Edita `.env`; no publiques el archivo ni uses los valores `replace-with-*`. Para el Compose micro son obligatorios `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `INTERNAL_TOKEN`, `REDIS_PASSWORD`, `REDIS_URL`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_URL`, `CHAOS_TOKEN`, `DOCKER_GID`, `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD`. Las credenciales incluidas en las URL deben corresponder a sus respectivos passwords y codificarse como URL cuando contengan caracteres especiales. Para una base de demo desechable, deja `DB_SYNC=true` como en el ejemplo; no uses sincronización automática como estrategia de migraciones de producción. Define también `ADMIN_BOOTSTRAP_USERNAME` y `ADMIN_BOOTSTRAP_PASSWORD` si necesitas que el gateway cree el primer administrador. `DOCKER_GID` debe corresponder al grupo con acceso al socket Docker en el host; la ruta montada presupone un host compatible con `/var/run/docker.sock`.
+
+Inicia y espera a que los servicios estén sanos:
+
+```powershell
+docker compose -f docker-compose.micro.yml up -d --wait
+```
+
+URLs desde el host:
+
+| Componente | Dirección | Acceso |
+| --- | --- | --- |
+| Gateway/API | `http://localhost:3000/api` | Entrada de la app y de los scripts de demo |
+| Grafana | `http://localhost:3001` | Usuario y contraseña definidos en `.env` |
+| Prometheus | `http://localhost:9090` | Solo loopback |
+| Panel de operaciones | `http://localhost:4200/admin/operaciones` | Inicia el frontend con `npm start` desde `tiquetera-app`; entra como admin |
+| RabbitMQ Management | No tiene URL publicada en este Compose | `rabbitmq:15672` solo está en la red Docker; no hay mapeo de puerto al host. Para inspección desde el host usa `docker compose -f docker-compose.micro.yml exec rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged`. |
+
+Con el stack levantado, prepara las credenciales de prueba y fixtures indicados en [la guía del kit de demo](infra/demo/README.md). Desde esta carpeta, los comandos principales son:
+
+```powershell
+node infra/demo/sembrar.mjs
+k6 run infra/demo/k6/carga-1000.js
+k6 run infra/demo/k6/contencion-tiquetera.js
+node infra/demo/caos.mjs caja-lider
+node infra/demo/caos.mjs tiquetera-replica
+node infra/demo/caos.mjs menu-replica
+node infra/demo/caos.mjs cocina-cola
+node infra/demo/invariantes.mjs
+```
+
+La siembra y los experimentos requieren credenciales de admin y, según el flujo, cajero/mesero/cliente; los de caos requieren además el mismo `CHAOS_TOKEN` de `.env`. Consulta la guía enlazada para configurar variables, saldo de prueba y comandos de restauración. **Sincroniza el reloj del host (NTP): los leases dependen del tiempo.** Los resultados de la carga y el caos dependen del hardware, la red y la configuración local; el kit documenta criterios, pero no se deben presentar ejecuciones aún no realizadas como evidencia.
+
+Documentación nueva: [decisiones técnicas](docs/microservicios/DECISIONES.md), [diagramas](docs/microservicios/DIAGRAMAS.md) y [guion de sustentación y preguntas](docs/microservicios/GUION-SUSTENTACION.md). La arquitectura y los contratos están en [ARQUITECTURA.md](docs/microservicios/ARQUITECTURA.md).

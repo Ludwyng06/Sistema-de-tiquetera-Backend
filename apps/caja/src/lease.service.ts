@@ -10,6 +10,7 @@ import {
   MicroConfig,
   MetaService,
   MetricsService,
+  JsonLogger,
   REDIS_CLIENT,
 } from '@app/common';
 import Redis from 'ioredis';
@@ -31,11 +32,20 @@ export class LeaseService implements OnModuleInit, OnModuleDestroy {
   leaderHint: string | null = null;
   private ready = false;
   private owned = false;
+  // Retained through step-down so a still-live Redis tenure can be renewed
+  // without inventing a new fencing epoch. Cleared before a fresh acquisition.
+  private tenureEpoch: number | null = null;
+  // Local deadlines use a monotonic clock; Redis TTL expiration depends on
+  // the Redis server clock, so production Redis hosts still need NTP.
   private validUntil = 0;
   private ticking = false;
   private timer: ReturnType<typeof setInterval>;
   private watchdog: ReturnType<typeof setInterval>;
   private stopped = false;
+  private promoting = false;
+  // True until the first successful promote of a freshly acquired tenure.
+  private countFailover = false;
+  readonly logger: JsonLogger;
   private prepare: () => Promise<void> = async () => undefined;
   readonly leaderMetric: Gauge;
   readonly epochMetric: Gauge;
@@ -47,6 +57,7 @@ export class LeaseService implements OnModuleInit, OnModuleDestroy {
     metrics: MetricsService,
   ) {
     if (!redis) throw new Error('caja requires REDIS_ENABLED=true');
+    this.logger = new JsonLogger(config?.service, config?.nodeId);
     this.leaderMetric = new Gauge({
       name: 'caja_es_lider',
       help: 'Writable leader',
@@ -71,21 +82,29 @@ export class LeaseService implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     this.timer = setInterval(() => void this.tick(), 1000);
     this.watchdog = setInterval(() => {
-      if (Date.now() >= this.validUntil) this.stepDown();
+      if (this.owned && performance.now() >= this.validUntil)
+        this.stepDown('watchdog: lease vencido localmente');
     }, 50);
     void this.tick();
   }
   get isLeader() {
-    return this.ready && this.owned && Date.now() < this.validUntil;
+    return this.ready && this.owned && performance.now() < this.validUntil;
   }
   observeEpoch(epoch: number) {
     if (epoch <= this.epoch) return;
-    this.stepDown();
+    this.stepDown(`epoch observado mayor (${epoch} > ${this.epoch})`);
     this.epoch = epoch;
     this.epochMetric.set(epoch);
     this.meta.update('follower', epoch);
   }
-  stepDown() {
+  stepDown(reason: string) {
+    this.logger.warn('caja stepDown', {
+      reason,
+      epoch: this.epoch,
+      tenureEpoch: this.tenureEpoch,
+      wasOwned: this.owned,
+      wasReady: this.ready,
+    });
     this.ready = false;
     this.owned = false;
     this.validUntil = 0;
@@ -99,7 +118,7 @@ export class LeaseService implements OnModuleInit, OnModuleDestroy {
       if (this.redis.status === 'wait' || this.redis.status === 'end')
         await this.redis.connect();
       if (this.owned) {
-        const started = Date.now();
+        const started = performance.now();
         if (
           Number(
             await this.redis.eval(
@@ -111,16 +130,73 @@ export class LeaseService implements OnModuleInit, OnModuleDestroy {
             ),
           ) !== 1
         ) {
-          this.stepDown();
+          this.stepDown('renew != 1: Redis ya no dice que el lease es nuestro');
           return;
         }
-        if (!this.owned || started + 3000 <= Date.now()) {
-          this.stepDown();
+        if (!this.owned || started + 3000 <= performance.now()) {
+          this.stepDown(
+            !this.owned
+              ? 'renovacion: bajada local concurrente'
+              : 'renovacion lenta (>= 3000 ms)',
+          );
           return;
         }
         this.validUntil = started + 3000;
+        // Lease intact but preparation failed earlier: retry without losing it.
+        if (!this.ready) void this.promote(this.epoch);
       } else {
-        const started = Date.now();
+        const [leader, observedEpoch] = await Promise.all([
+          this.redis.get('caja:leader'),
+          this.redis.get('caja:epoch'),
+        ]);
+        this.leaderHint = leader;
+        const epoch = Number(observedEpoch);
+        if (Number.isSafeInteger(epoch) && epoch >= 0) {
+          this.observeEpoch(epoch);
+          this.meta.update('follower', this.epoch);
+        }
+        if (leader === this.config.nodeId) {
+          // Redis still says the key is ours: never let it expire. A local
+          // step-down does not delete Redis's lease, so renew (owner-checked)
+          // and resume the same tenure without inventing a new epoch.
+          const started = performance.now();
+          const renewed = Number(
+            await this.redis.eval(
+              RENEW,
+              1,
+              'caja:leader',
+              this.config.nodeId,
+              '3000',
+            ),
+          );
+          if (renewed !== 1 || started + 3000 <= performance.now()) {
+            this.stepDown(
+              renewed !== 1
+                ? 'reanudacion: renew != 1'
+                : 'reanudacion: renovacion lenta (>= 3000 ms)',
+            );
+            return;
+          }
+          this.owned = true;
+          this.validUntil = started + 3000;
+          if (this.tenureEpoch !== null && this.tenureEpoch === epoch) {
+            void this.promote(epoch);
+            return;
+          }
+          // Key is ours but the epoch of that tenure is unknown (restart or a
+          // failure between SET NX and INCR): fence with a fresh epoch, with
+          // the lease held continuously (no leaderless gap).
+          this.tenureEpoch = null;
+          this.epoch = Number(await this.redis.incr('caja:epoch'));
+          this.tenureEpoch = this.epoch;
+          this.epochMetric.set(this.epoch);
+          this.leaderHint = this.config.nodeId;
+          this.countFailover = true;
+          void this.promote(this.epoch);
+          return;
+        }
+        if (leader !== null) return;
+        const started = performance.now();
         if (
           (await this.redis.call(
             'SET',
@@ -135,28 +211,45 @@ export class LeaseService implements OnModuleInit, OnModuleDestroy {
           return;
         }
         this.owned = true;
+        this.tenureEpoch = null;
         this.validUntil = started + 3000;
         this.epoch = Number(await this.redis.incr('caja:epoch'));
+        this.tenureEpoch = this.epoch;
         this.epochMetric.set(this.epoch);
         this.leaderHint = this.config.nodeId;
+        this.countFailover = true;
         void this.promote(this.epoch);
       }
-    } catch {
-      this.stepDown();
+    } catch (error) {
+      this.stepDown(`excepcion en tick: ${(error as Error)?.message}`);
     } finally {
       this.ticking = false;
     }
   }
   private async promote(epoch: number) {
+    if (this.promoting) return;
+    this.promoting = true;
     try {
       await this.prepare();
       await this.assertOwned(epoch);
       this.ready = true;
       this.meta.update('leader', epoch);
       this.leaderMetric.set(1);
-      this.failovers.inc();
-    } catch {
-      if (epoch === this.epoch) this.stepDown();
+      if (this.countFailover) {
+        this.countFailover = false;
+        this.failovers.inc();
+      }
+    } catch (error) {
+      // assertOwned already stepped down when the lease was really lost. A
+      // failed catch-up must not drop a lease that is still ours: stay
+      // not-ready (not writable) and let the next tick retry preparation.
+      if (!(error instanceof NoLeaderException))
+        this.logger.warn('caja promote/prepare fallo; se reintenta', {
+          epoch,
+          error: (error as Error)?.message,
+        });
+    } finally {
+      this.promoting = false;
     }
   }
   private async assertOwned(epoch: number) {
@@ -164,15 +257,15 @@ export class LeaseService implements OnModuleInit, OnModuleDestroy {
     try {
       if (
         !this.owned ||
-        Date.now() >= this.validUntil ||
+        performance.now() >= this.validUntil ||
         epoch !== this.epoch ||
         (await this.redis.get('caja:leader')) !== this.config.nodeId
       )
         throw new Error('Lease lost');
-      if (!this.owned || Date.now() >= this.validUntil)
+      if (!this.owned || performance.now() >= this.validUntil)
         throw new Error('Lease expired');
-    } catch {
-      this.stepDown();
+    } catch (error) {
+      this.stepDown(`assertOwned: ${(error as Error)?.message}`);
       throw new NoLeaderException(this.leaderHint);
     }
   }
@@ -184,7 +277,7 @@ export class LeaseService implements OnModuleInit, OnModuleDestroy {
     this.stopped = true;
     clearInterval(this.timer);
     clearInterval(this.watchdog);
-    this.stepDown();
+    this.stepDown('onModuleDestroy');
     await this.redis
       .eval(RELEASE, 1, 'caja:leader', this.config.nodeId)
       .catch(() => undefined);

@@ -2,10 +2,7 @@ import { Registry } from 'prom-client';
 import { TiqueteraLock, RELEASE_LOCK } from './tiquetera-lock';
 import { TiqueterasService } from './tiqueteras.service';
 import { Tiquetera } from './entities/tiquetera.entity';
-import {
-  MovimientoTiquetera,
-  TipoMovimiento,
-} from './entities/movimiento-tiquetera.entity';
+import { TipoMovimiento } from './entities/movimiento-tiquetera.entity';
 
 function fixture() {
   const wallet = {
@@ -119,6 +116,10 @@ function fixture() {
   const db = {
     query: jest.fn(async (sql: string) => {
       expect(sql).toContain('t.total_asignado + COALESCE(m.delta,0)');
+      // movimientos_tiquetera.tiquetera_id is varchar, tiqueteras.id is uuid:
+      // the join must compare them as text (varchar = uuid does not exist in Postgres).
+      expect(sql).toContain('m.tiquetera_id=t.id::text');
+      expect(sql).not.toMatch(/m\.tiquetera_id\s*=\s*t\.id(?!::text)/);
       const delta = movements
         .filter((m) =>
           [TipoMovimiento.CONSUMO, TipoMovimiento.DEVOLUCION].includes(

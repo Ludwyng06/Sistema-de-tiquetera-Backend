@@ -434,7 +434,7 @@ export class TiqueterasService {
   }
   async invariantes() {
     const [row] = await this.db.query(
-      `SELECT COUNT(*) FILTER (WHERE t.saldo_disponible < 0)::int AS "tiqueterasNegativas", COUNT(*) FILTER (WHERE t.total_asignado + COALESCE(m.delta,0) <> t.saldo_disponible)::int AS "inconsistenciasSaldo" FROM tiqueteras t LEFT JOIN (SELECT tiquetera_id, SUM(monto) FILTER (WHERE tipo IN ('consumo','devolucion')) AS delta FROM movimientos_tiquetera GROUP BY tiquetera_id) m ON m.tiquetera_id=t.id`,
+      `SELECT COUNT(*) FILTER (WHERE t.saldo_disponible < 0)::int AS "tiqueterasNegativas", COUNT(*) FILTER (WHERE t.total_asignado + COALESCE(m.delta,0) <> t.saldo_disponible)::int AS "inconsistenciasSaldo" FROM tiqueteras t LEFT JOIN (SELECT tiquetera_id, SUM(monto) FILTER (WHERE tipo IN ('consumo','devolucion')) AS delta FROM movimientos_tiquetera GROUP BY tiquetera_id) m ON m.tiquetera_id=t.id::text`,
     );
     return row;
   }

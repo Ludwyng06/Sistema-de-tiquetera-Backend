@@ -112,6 +112,9 @@ Resiliencia: circuit breaker por instancia (abre con ≥ 50 % de fallos en venta
 - **Convención:** `nodeId` == nombre del contenedor Docker (`gateway`, `menu-1`, `menu-2`, `ordenes`, `tiqueteras-1..3`, `caja-1`, `caja-2`). El `target` de `/api/ops/chaos` es ese mismo `nodeId`.
 - Forma de `infra`: `{ postgres: { healthy }, redis: { healthy }, rabbitmq: { healthy, colaCocina } }`.
 
+## Primer administrador (decidido 2026-11-29)
+Al arrancar, si `db_auth` no tiene ningún usuario con rol `admin`, el gateway crea uno con `ADMIN_BOOTSTRAP_USERNAME` y `ADMIN_BOOTSTRAP_PASSWORD` (contraseña con bcrypt; log sin la contraseña). Si ya existe un admin, no hace nada. Si faltan las variables, no crea nada y lo avisa en el log. Es idempotente y seguro con varias instancias (advisory lock o unique).
+
 ## Variables de entorno principales
 `JWT_SECRET`, `INTERNAL_TOKEN`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `REDIS_URL`, `RABBITMQ_URL`, `NODE_ID`, `MENU_URLS`, `TIQUETERAS_URLS`, `CAJA_URLS`, `CAJA_PEER_URL`, `ORDENES_URL`, `RATE_LIMIT_RPS`, `CHAOS_TOKEN`, `DB_SYNC` (TypeORM synchronize solo para la demo).
 

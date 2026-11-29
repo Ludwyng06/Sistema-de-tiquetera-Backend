@@ -1,0 +1,7 @@
+{
+  "rootDir": "../..",
+  "testEnvironment": "node",
+  "testMatch": ["<rootDir>/test/micro/**/*.test.js"],
+  "transform": {},
+  "testTimeout": 120000
+}

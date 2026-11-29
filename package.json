@@ -29,6 +29,7 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:integration": "jest --config ./test/jest-integration.json",
+    "test:micro": "jest --config ./test/micro/jest-micro.json --runInBand",
     "micro:up": "docker compose --env-file .env -f docker-compose.micro.yml up -d --build",
     "micro:down": "docker compose --env-file .env -f docker-compose.micro.yml down",
     "micro:logs": "docker compose --env-file .env -f docker-compose.micro.yml logs -f",

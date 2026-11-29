@@ -230,7 +230,9 @@ export class CajaService implements OnModuleDestroy {
             detail.message === 'EPOCH_ANTIGUO' ||
             detail.message === 'LOG_DIVERGENTE'
           ) {
-            this.lease.stepDown();
+            this.lease.stepDown(
+              `replicacion: peer respondio 409 ${detail.message}`,
+            );
             this.degraded.set(1);
             return;
           }
@@ -262,7 +264,11 @@ export class CajaService implements OnModuleDestroy {
         fingerprint(local.slice(0, overlap)) !==
           fingerprint(remote.slice(0, overlap))
       ) {
-        this.lease.stepDown();
+        this.lease.stepDown(
+          remote.length > local.length
+            ? 'replicacion: log del peer mas largo que el local'
+            : 'replicacion: fingerprint divergente con el peer',
+        );
         throw new ConflictException('LOG_DIVERGENTE');
       }
       for (const entry of local.slice(remote.length)) {

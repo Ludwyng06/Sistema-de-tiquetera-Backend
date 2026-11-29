@@ -145,6 +145,10 @@ export class RequestErrorFilter implements ExceptionFilter {
         message: 'Request failed',
         requestId: id,
         statusCode,
+        // Server-side log only; never included in the HTTP response body.
+        errorMessage:
+          exception instanceof Error ? exception.message : String(exception),
+        stack: exception instanceof Error ? exception.stack : undefined,
       });
     res.status(statusCode).json({
       statusCode,
