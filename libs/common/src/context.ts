@@ -1,0 +1,82 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
+import {
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  LoggerService,
+  NestInterceptor,
+} from '@nestjs/common';
+import { Request, Response } from 'express';
+import { Observable } from 'rxjs';
+
+export const requestContext = new AsyncLocalStorage<{
+  requestId: string;
+  authorization?: string;
+  idempotencyKey?: string;
+}>();
+export const requestId = () => requestContext.getStore()?.requestId;
+export function ensureRequestId(req: Request, res: Response) {
+  const value = req.header('x-request-id');
+  const id =
+    value && /^[a-zA-Z0-9._:-]{1,128}$/.test(value) ? value : randomUUID();
+  req.headers['x-request-id'] = id;
+  res.setHeader('x-request-id', id);
+  return id;
+}
+
+@Injectable()
+export class CorrelationInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler) {
+    const http = context.switchToHttp();
+    const req = http.getRequest<Request>();
+    const id = ensureRequestId(req, http.getResponse());
+    return new Observable((subscriber) =>
+      requestContext.run(
+        {
+          requestId: id,
+          authorization: req.header('authorization'),
+          idempotencyKey: req.header('idempotency-key'),
+        },
+        () => {
+          const subscription = next.handle().subscribe(subscriber);
+          return () => subscription.unsubscribe();
+        },
+      ),
+    );
+  }
+}
+
+export class JsonLogger implements LoggerService {
+  constructor(
+    private readonly service: string,
+    private readonly nodeId: string,
+  ) {}
+  private write(level: string, message: unknown, context?: unknown) {
+    const record = {
+      timestamp: new Date().toISOString(),
+      level,
+      service: this.service,
+      nodeId: this.nodeId,
+      requestId: requestId() ?? null,
+      message: message instanceof Error ? message.message : message,
+      context,
+    };
+    process.stdout.write(JSON.stringify(record) + '\n');
+  }
+  log(message: unknown, context?: unknown) {
+    this.write('info', message, context);
+  }
+  error(message: unknown, context?: unknown) {
+    this.write('error', message, context);
+  }
+  warn(message: unknown, context?: unknown) {
+    this.write('warn', message, context);
+  }
+  debug(message: unknown, context?: unknown) {
+    this.write('debug', message, context);
+  }
+  verbose(message: unknown, context?: unknown) {
+    this.write('trace', message, context);
+  }
+}

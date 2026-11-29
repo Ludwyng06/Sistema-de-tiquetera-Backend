@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "outDir": "../../dist/apps/menu",
+    "rootDir": "../..",
+    "tsBuildInfoFile": "../../dist/apps/menu/tsconfig.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "../../libs/common/src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "**/*.spec.ts"]
+}

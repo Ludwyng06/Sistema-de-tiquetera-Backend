@@ -21,9 +21,11 @@
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@app/common": ["libs/common/src"],
+      "@app/common/*": ["libs/common/src/*"]
     }
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "apps/**/*", "libs/**/*"],
   "exclude": ["node_modules", "dist"]
-} 
+}

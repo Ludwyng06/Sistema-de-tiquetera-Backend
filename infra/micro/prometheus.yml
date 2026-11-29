@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: microservices
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - gateway:3000
+          - menu-1:3000
+          - menu-2:3000
+          - ordenes:3000
+          - ordenes-cocina:3000
+          - tiqueteras-1:3000
+          - tiqueteras-2:3000
+          - tiqueteras-3:3000
+          - caja-1:3000
+          - caja-2:3000

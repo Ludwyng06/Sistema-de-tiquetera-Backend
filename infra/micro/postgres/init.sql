@@ -1,0 +1,6 @@
+CREATE DATABASE db_auth;
+CREATE DATABASE db_menu;
+CREATE DATABASE db_ordenes;
+CREATE DATABASE db_tiqueteras;
+CREATE DATABASE db_caja_1;
+CREATE DATABASE db_caja_2;

@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "outDir": "../../dist/apps/tiqueteras",
+    "rootDir": "../..",
+    "tsBuildInfoFile": "../../dist/apps/tiqueteras/tsconfig.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "../../libs/common/src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "**/*.spec.ts"]
+}
