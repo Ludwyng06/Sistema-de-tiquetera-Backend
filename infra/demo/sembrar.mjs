@@ -39,11 +39,36 @@ export async function sembrar() {
     comidas.push(await ensure('/comidas', (x) => x.nombre === nombre,
       { nombre, descripcion: 'Sustentación de sistemas distribuidos', precio: 10000, tipo_comida_id: tipo.id }, nombre));
   }
-  const estado = await ensure('/estados', (x) => x.nombre === 'DEMO DISPONIBLE',
-    jsonEnv('DEMO_ESTADO_JSON', { nombre: 'DEMO DISPONIBLE' }), 'estado');
+  // Los nombres son parte del contrato del frontend (no usar prefijos DEMO).
+  const canonicalNames = ['disponible', 'ocupada', 'reservada', 'pendiente'];
+  const estados = {};
+  for (const nombre of canonicalNames) {
+    let current = await ensure('/estados', (x) => x.nombre?.trim().toLowerCase() === nombre,
+      { nombre }, `estado:${nombre}`);
+    if (current.nombre !== nombre)
+      current = await api(`/estados/${current.id}`, token, 'PATCH', { nombre });
+    estados[nombre] = current;
+  }
+  const estado = estados.disponible;
   const mesas = [];
   for (const numero of [9901, 9902]) mesas.push(await ensure('/mesas', (x) => Number(x.numero) === numero,
     { numero, capacidad: 4, zona: 'DEMO', estado: estado.id }, `mesa:${numero}`));
+  const ordenes = list(await api('/ordenes', token));
+  const openTables = new Set(ordenes.filter((order) => {
+    if (['PENDIENTE', 'COMPENSANDO', 'CANCELANDO'].includes(order.estadoSaga)) return true;
+    if (['CANCELADA', 'COMPENSADA'].includes(order.estadoSaga)) return false;
+    // Ante un estado desconocido, conservar la mesa por seguridad.
+    return !['pagada', 'cerrada', 'cancelada'].includes(
+      (order.estado?.nombre ?? order.estadoOrden?.nombre ?? '').trim().toLowerCase());
+  }).map((order) => order.mesaid ?? order.mesaId ?? order.mesa_id ?? order.mesa?.id));
+  const demoIds = new Set(mesas.map((mesa) => mesa.id));
+  for (const mesa of list(await api('/mesas', token))) {
+    const canonical = canonicalNames.includes(mesa.estado?.nombre?.trim().toLowerCase());
+    if ((demoIds.has(mesa.id) || (!canonical && !openTables.has(mesa.id))) && mesa.estadoId !== estado.id) {
+      await api(`/mesas/${mesa.id}`, token, 'PATCH', { estado: estado.id });
+      console.log(`Mesa ${mesa.numero}: ${mesa.estado?.nombre ?? 'sin estado'} -> disponible`);
+    }
+  }
   // El DTO actual no tiene nombre: DEMO-CONTENCION es solo alias del manifiesto.
   const wallets = list(await api('/tiqueteras', token));
   let contencion = wallets.find((x) => (x.cliente_id ?? x.cliente?.id) === users.cliente.id && Number(x.saldoInicial) === 50);

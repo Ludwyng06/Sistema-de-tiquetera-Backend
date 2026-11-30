@@ -32,7 +32,7 @@ npm run test:micro
 - Compensación por fallo de pago: **no verificado**, caso `test.skip` con motivo explícito. El contrato describe la compensación pero no define un mecanismo determinista de inyección de fallo en el paso de pago. Un monto insuficiente se rechaza antes del consumo y no prueba esta saga. No se simula un resultado exitoso.
 - `/api/ops/invariantes`: `ok: true` al final, incluso si falló un caso previo. Los datos previos del stack también participan en las invariantes.
 
-Cada ejecución crea datos nuevos con nombres `micro-*`; los conserva para inspección y no elimina ni recarga fixtures consumidos. No ejecutar simultáneamente con carga, cambios de menú u otras pruebas sobre el mismo stack. El límite de peticiones del gateway debe permitir la ráfaga de 50 consumos (valor por defecto del contrato: 200 RPS).
+Cada ejecución crea datos nuevos con nombres `micro-*`; los conserva para inspección y no elimina ni recarga fixtures consumidos. Los estados de mesa se reutilizan por nombre canónico `disponible` (se crea si falta); no se crean estados `micro-*`. No ejecutar simultáneamente con carga, cambios de menú u otras pruebas sobre el mismo stack. El límite de peticiones del gateway debe permitir la ráfaga de 50 consumos (valor por defecto del contrato: 200 RPS).
 
 ## Failover optativo
 

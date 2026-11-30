@@ -137,7 +137,9 @@ describe('Microservices through the public gateway', () => {
     const cliente = await user('cliente');
     const mesero = await user('mesero');
     const tiquetera = await wallet(cliente.id, 2);
-    const estado = await create('/api/estados', { nombre: `micro-${randomUUID()}` });
+    const estados = await json('/api/estados');
+    const estado = estados.find((item) => item.nombre.trim().toLowerCase() === 'disponible')
+      || await create('/api/estados', { nombre: 'disponible' });
     const mesa = await create('/api/mesas', {
       numero: randomInt(100000, 2000000000), capacidad: 4, estado: estado.id, zona: 'Micro integration',
     });
