@@ -1,17 +1,26 @@
-import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   MICRO_CONFIG,
   MicroConfig,
   MetricsService,
   REDIS_CLIENT,
+  recordPhase,
 } from '@app/common';
 import Redis from 'ioredis';
 import { Counter, Histogram } from 'prom-client';
 
 export const RELEASE_LOCK =
   "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+export const ACQUIRE_LOCK = `
+if redis.call('exists', KEYS[1]) == 1 then return nil end
+redis.call('incr', KEYS[2])
+local token = redis.call('get', KEYS[2])
+redis.call('psetex', KEYS[1], ARGV[2], ARGV[1] .. ':' .. token)
+return token`;
+export const LOCK_WAIT_MS = 600;
 @Injectable()
 export class TiqueteraLock {
+  private readonly logger = new Logger(TiqueteraLock.name);
   readonly consumos: Counter;
   readonly fencingRechazos: Counter;
   private readonly wait: Histogram;
@@ -41,25 +50,31 @@ export class TiqueteraLock {
   async run<T>(
     id: string,
     operation: (token: string) => Promise<T>,
+    beforeRetry?: () => Promise<unknown>,
   ): Promise<T> {
     const start = Date.now();
     const key = `lock:tiquetera:${id}`;
     let attempt = 0;
-    while (Date.now() - start < 1500) {
+    while (Date.now() - start < LOCK_WAIT_MS) {
       const acquisition = (async () => {
-        // INCR via Lua returns a bulk string to avoid IEEE-754 precision loss.
-        const token = String(
-          await this.redis.eval(
-            "redis.call('incr', KEYS[1]); return redis.call('get', KEYS[1])",
-            1,
-            `fence:tiquetera:${id}`,
-          ),
+        // Recheck cheap admission conditions after contention, under the same
+        // acquisition deadline. Exhausted wallets stop retrying Redis.
+        if (attempt > 0 && beforeRetry) await beforeRetry();
+        if (Date.now() - start >= LOCK_WAIT_MS) return null;
+        // One round trip; only the winner increments the fencing sequence.
+        // GET returns a bulk string, preserving bigint precision.
+        const value = await this.redis.eval(
+          ACQUIRE_LOCK,
+          2,
+          key,
+          `fence:tiquetera:${id}`,
+          this.config.nodeId,
+          2000,
         );
-        if (Date.now() - start >= 1500) return null;
+        if (value === null) return null;
+        const token = String(value);
         const owner = `${this.config.nodeId}:${token}`;
-        return (await this.redis.set(key, owner, 'PX', 2000, 'NX'))
-          ? { token, owner }
-          : null;
+        return { token, owner };
       })();
       let timer: ReturnType<typeof setTimeout>;
       const timeout = Symbol('timeout');
@@ -68,12 +83,17 @@ export class TiqueteraLock {
         new Promise<typeof timeout>((resolve) => {
           timer = setTimeout(
             () => resolve(timeout),
-            Math.max(0, 1500 - (Date.now() - start)),
+            Math.max(0, LOCK_WAIT_MS - (Date.now() - start)),
           );
         }),
-      ]).finally(() => clearTimeout(timer));
-      if (acquired === timeout) {
-        // A delayed SET may still complete: release it with ownership checking,
+      ])
+        .catch((error) => {
+          recordPhase('lock_wait', Date.now() - start);
+          throw error;
+        })
+        .finally(() => clearTimeout(timer));
+      if (acquired === timeout || Date.now() - start >= LOCK_WAIT_MS) {
+        // A delayed acquisition may still complete: release with owner checking,
         // but never run a balance write after the acquisition deadline.
         void acquisition
           .then((late) =>
@@ -85,30 +105,42 @@ export class TiqueteraLock {
         break;
       }
       if (acquired) {
+        recordPhase('lock_wait', Date.now() - start);
         this.wait.observe((Date.now() - start) / 1000);
         try {
           return await operation(acquired.token);
         } finally {
-          await this.redis.eval(RELEASE_LOCK, 1, key, acquired.owner);
+          try {
+            await this.redis.eval(RELEASE_LOCK, 1, key, acquired.owner);
+          } catch (error) {
+            // The transaction may already be committed. TTL will release the
+            // lock; a cleanup failure must not turn a successful debit into 500.
+            this.logger.error({
+              message: 'Redis lock release failed; waiting for TTL',
+              tiqueteraId: id,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
         }
       }
-      const remaining = 1500 - (Date.now() - start);
+      const remaining = LOCK_WAIT_MS - (Date.now() - start);
       if (remaining > 0)
         await new Promise((resolve) =>
           setTimeout(
             resolve,
             Math.min(
               remaining,
-              Math.min(100, 5 * 2 ** Math.min(attempt++, 5)) *
+              Math.min(20, 2 * 2 ** Math.min(attempt++, 4)) *
                 (0.5 + Math.random() * 0.5),
             ),
           ),
         );
     }
     this.wait.observe((Date.now() - start) / 1000);
-    throw new HttpException(
-      { error: 'LOCK_OCUPADO', message: 'LOCK_OCUPADO' },
-      423,
-    );
+    recordPhase('lock_wait', Date.now() - start);
+    throw new ConflictException({
+      error: 'LOCK_OCUPADO',
+      message: 'LOCK_OCUPADO',
+    });
   }
 }

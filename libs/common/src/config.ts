@@ -42,6 +42,7 @@ export function validateConfig(
     !['true', 'false'].includes(required('COCINA_CONSUMER_ENABLED'))
   )
     throw new Error('Invalid boolean configuration: COCINA_CONSUMER_ENABLED');
+  if (service === 'ordenes') integer('ORDENES_MAX_INFLIGHT', 4);
   const url = (key: string, protocols: string[]) => {
     const value = required(key);
     if (!protocols.includes(new URL(value).protocol))

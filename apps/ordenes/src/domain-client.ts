@@ -8,6 +8,19 @@ import { HttpClient, InternalRequest } from '@app/common';
 export class DefinitiveFailure extends Error {}
 @Injectable()
 export class DomainClient {
+  private readonly reads = new Map<string, Promise<unknown>>();
+  private read<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const existing = this.reads.get(key);
+    if (existing) return existing as Promise<T>;
+    const pending = load();
+    this.reads.set(key, pending);
+    void pending
+      .finally(() => {
+        if (this.reads.get(key) === pending) this.reads.delete(key);
+      })
+      .catch(() => undefined);
+    return pending;
+  }
   constructor(private readonly http: HttpClient) {}
   private urls(key: string, fallback: string) {
     return (process.env[key] || fallback)
@@ -45,24 +58,30 @@ export class DomainClient {
     );
   }
   menu<T>(path: string) {
-    return this.call<T>(
-      this.urls('MENU_URLS', 'http://menu-1:3000,http://menu-2:3000'),
-      path,
+    return this.read(`menu:${path}`, () =>
+      this.call<T>(
+        this.urls('MENU_URLS', 'http://menu-1:3000,http://menu-2:3000'),
+        path,
+      ),
     );
   }
   userName(id: string) {
-    return this.call<{ id: string; nombre: string }>(
-      this.urls('GATEWAY_URL', 'http://gateway:3000'),
-      `users/cliente-nombre/${encodeURIComponent(id)}`,
+    return this.read(`user:${id}`, () =>
+      this.call<{ id: string; nombre: string }>(
+        this.urls('GATEWAY_URL', 'http://gateway:3000'),
+        `users/cliente-nombre/${encodeURIComponent(id)}`,
+      ),
     );
   }
   tiqueteras<T>(path: string) {
-    return this.call<T>(
-      this.urls(
-        'TIQUETERAS_URLS',
-        'http://tiqueteras-1:3000,http://tiqueteras-2:3000,http://tiqueteras-3:3000',
+    return this.read(`wallet:${path}`, () =>
+      this.call<T>(
+        this.urls(
+          'TIQUETERAS_URLS',
+          'http://tiqueteras-1:3000,http://tiqueteras-2:3000,http://tiqueteras-3:3000',
+        ),
+        `internal/${path}`,
       ),
-      `internal/${path}`,
     );
   }
   consume(id: string, tickets: number, ordenId: string, key: string) {
@@ -109,10 +128,12 @@ export class DomainClient {
     // Discover again for each attempt; never pin a failed leader indefinitely.
     for (const url of urls) {
       try {
-        const meta = await this.http.request<{ role: string }>(`${url}/meta`, {
-          retries: 0,
-          internal: true,
-        });
+        const meta = await this.read(`meta:${url}`, () =>
+          this.http.request<{ role: string }>(`${url}/meta`, {
+            retries: 0,
+            internal: true,
+          }),
+        );
         if (meta.role !== 'leader') continue;
       } catch {
         continue;

@@ -9,3 +9,4 @@ export * from './http-client';
 export * from './idempotency';
 export * from './observability';
 export * from './internal-token.guard';
+export * from './dns-cache';

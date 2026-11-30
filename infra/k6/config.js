@@ -52,15 +52,15 @@ export const config = {
 
 export const usuarios = {
   mesero: {
-    username: __ENV.K6_MESERO_USERNAME || 'mesero_test',
+    username: __ENV.K6_MESERO_USERNAME || 'pepe',
     password: __ENV.K6_MESERO_PASSWORD
   },
   cajero: {
-    username: __ENV.K6_CAJERO_USERNAME || 'cajero_test',
+    username: __ENV.K6_CAJERO_USERNAME || 'yenser',
     password: __ENV.K6_CAJERO_PASSWORD
   },
   cliente: {
-    username: __ENV.K6_CLIENTE_USERNAME || 'cliente_test',
+    username: __ENV.K6_CLIENTE_USERNAME || 'kaiser',
     password: __ENV.K6_CLIENTE_PASSWORD
   }
 };

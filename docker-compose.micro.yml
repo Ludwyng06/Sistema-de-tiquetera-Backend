@@ -140,6 +140,7 @@ services:
       NODE_ID: ordenes
       DB_NAME: db_ordenes
       COCINA_CONSUMER_ENABLED: 'false'
+      ORDENES_MAX_INFLIGHT: ${ORDENES_MAX_INFLIGHT:-4}
       MENU_URLS: http://menu-1:3000,http://menu-2:3000
       TIQUETERAS_URLS: http://tiqueteras-1:3000,http://tiqueteras-2:3000,http://tiqueteras-3:3000
       CAJA_URLS: http://caja-1:3000,http://caja-2:3000

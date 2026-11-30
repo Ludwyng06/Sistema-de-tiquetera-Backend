@@ -55,11 +55,11 @@ services:
     environment:
       - K6_OUT=influxdb=http://influxdb:8086/k6
       - K6_BASE_URL=http://backend:3000/api
-      - K6_MESERO_USERNAME=${K6_MESERO_USERNAME:-mesero_test}
+      - K6_MESERO_USERNAME=${K6_MESERO_USERNAME:-pepe}
       - K6_MESERO_PASSWORD=${K6_MESERO_PASSWORD:?Define K6_MESERO_PASSWORD}
-      - K6_CAJERO_USERNAME=${K6_CAJERO_USERNAME:-cajero_test}
+      - K6_CAJERO_USERNAME=${K6_CAJERO_USERNAME:-yenser}
       - K6_CAJERO_PASSWORD=${K6_CAJERO_PASSWORD:?Define K6_CAJERO_PASSWORD}
-      - K6_CLIENTE_USERNAME=${K6_CLIENTE_USERNAME:-cliente_test}
+      - K6_CLIENTE_USERNAME=${K6_CLIENTE_USERNAME:-kaiser}
       - K6_CLIENTE_PASSWORD=${K6_CLIENTE_PASSWORD:?Define K6_CLIENTE_PASSWORD}
     depends_on:
       - influxdb

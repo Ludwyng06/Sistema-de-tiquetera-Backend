@@ -4,11 +4,12 @@ import {
   MiddlewareConsumer,
   Module,
   NestModule,
+  Logger,
 } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PassportModule } from '@nestjs/passport';
-import { JwtModule } from '@nestjs/jwt';
+import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
 import { MICRO_CONFIG, MicroConfig } from './config';
 import { JwtAuthGuard, JwtStrategy, RolesGuard } from './auth';
 import {
@@ -30,28 +31,62 @@ import {
 import { HttpClient } from './http-client';
 import { IdempotencyService } from './idempotency';
 import { InternalTokenGuard } from './internal-token.guard';
+import { createSecretKey } from 'node:crypto';
+
+export function hmacJwtOptions(secret: string): JwtModuleOptions {
+  // Reuse key material, never verification results or token claims.
+  const jwtKey = createSecretKey(Buffer.from(secret));
+  return {
+    secretOrKeyProvider: () => jwtKey,
+    signOptions: { expiresIn: '1d' },
+  };
+}
 
 @Global()
 @Module({})
 export class CommonModule implements NestModule {
+  private readonly phaseLogger = new Logger('RequestPhases');
   configure(consumer: MiddlewareConsumer) {
     consumer
       .apply((req, res, next) => {
-        requestContext.run({ requestId: ensureRequestId(req, res) }, next);
+        const ingressAt = req.phaseIngressAt ?? performance.now();
+        const timing =
+          req.header('x-phase-timing') === '1'
+            ? {
+                started: ingressAt,
+                phases: {
+                  before_guard: performance.now() - ingressAt,
+                } as Record<string, number>,
+              }
+            : undefined;
+        if (timing)
+          res.once('finish', () => {
+            this.phaseLogger.log({
+              message: 'Request phase timings',
+              requestId: req.header('x-request-id'),
+              route: req.originalUrl.split('?')[0],
+              status: res.statusCode,
+              totalMs: performance.now() - timing.started,
+              phases: timing.phases,
+            });
+          });
+        requestContext.run(
+          { requestId: ensureRequestId(req, res), timing },
+          next,
+        );
       })
       .forRoutes('*');
   }
   static forRoot(config: MicroConfig): DynamicModule {
+    // jsonwebtoken otherwise tries to parse the HMAC secret as a public PEM
+    // key on every verify. Reuse key material, but verify every token afresh.
     return {
       module: CommonModule,
       imports: [
         TypeOrmModule.forRoot(config.database),
         HealthModule,
         PassportModule.register({ defaultStrategy: 'jwt' }),
-        JwtModule.register({
-          secret: config.jwtSecret,
-          signOptions: { expiresIn: '1d' },
-        }),
+        JwtModule.register(hmacJwtOptions(config.jwtSecret)),
       ],
       controllers: [MetaController, MetricsController],
       providers: [

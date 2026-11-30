@@ -26,7 +26,7 @@ export async function invariantes() {
       for (const movement of movements) {
         const tipo = String(movement.tipo ?? '').toLowerCase();
         if (tipo === 'consumo') {
-          const cantidad = integer(movement.tickets ?? movement.monto, 'consumo.tickets');
+          const cantidad = Math.abs(integer(movement.tickets ?? movement.monto, 'consumo.tickets'));
           if (cantidad <= 0) throw new Error(`Consumo inválido en ${id}`);
           consumos += cantidad;
         } else if (tipo === 'carga' && integer(movement.saldoAnterior, 'carga.saldoAnterior') === 0 &&

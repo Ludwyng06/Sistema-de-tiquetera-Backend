@@ -8,6 +8,7 @@
 - En otra terminal, inicia el frontend desde `tiquetera-app` con `npm start`; inicia sesión como admin y deja abierto `http://localhost:4200/admin/operaciones`. Comprueba Grafana en `http://localhost:3001`.
 - Ejecuta la siembra antes de la sesión, confirma que funciona la autenticación y guarda solo resultados reales. La interfaz de RabbitMQ no está publicada al host: observa cola en el panel o usa `docker compose -f docker-compose.micro.yml exec rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged`.
 - La carga completa dura al menos 105 segundos, además del setup. k6 requiere usuarios existentes y una tiquetera distinta de la reservada para la prueba de contención.
+- La aceptación usa `grafana/k6:0.57.0` dentro de `tiquetera-micro_default`, contra `http://gateway:3000/api`, conservando 1000 VUs y los thresholds. El gateway debe arrancar con RATE_LIMIT_RPS=5000 para este ensayo. El puerto publicado de Docker Desktop en Windows con poca RAM tiene una limitación de relay documentada en [G5-bis](../../infra/demo/G5-BIS-DIAGNOSTICO.md): status 0 significa timeout del cliente/relay sin respuesta HTTP. No confundirlo con un código 5xx del sistema ni mezclar ambos trayectos como una sola medición.
 
 ## Presentación cronometrada
 
@@ -34,11 +35,16 @@ node infra/demo/sembrar.mjs
 # Contención estricta: la semilla debe tener una tiquetera dedicada con saldo 50.
 $semilla = Get-Content infra/demo/resultados/semilla.json -Raw | ConvertFrom-Json
 $env:K6_CONTENCION_ID = $semilla.contencionId
-k6 run infra/demo/k6/contencion-tiquetera.js
+$env:MSYS_NO_PATHCONV = '1'
+$env:DEMO_RUN_ID = 'contencion-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+docker run --rm --network tiquetera-micro_default --mount "type=bind,source=$($PWD.Path),target=/work" -w /work -e K6_BASE_URL=http://gateway:3000/api -e K6_CONTENCION_ID -e K6_CAJERO_USERNAME -e K6_CAJERO_PASSWORD -e DEMO_RUN_ID grafana/k6:0.57.0 run infra/demo/k6/contencion-tiquetera.js
 node infra/demo/invariantes.mjs
 
 # Demostraciones opcionales, sujetas al estado de los servicios y fixtures:
-k6 run infra/demo/k6/carga-1000.js
+$env:K6_ORDEN_JSON = $semilla.orden | ConvertTo-Json -Depth 10 -Compress
+$env:K6_TIQUETERA_ID = '<uuid de la segunda tiquetera con saldo suficiente>'
+$env:DEMO_RUN_ID = 'carga-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+docker run --rm --network tiquetera-micro_default --mount "type=bind,source=$($PWD.Path),target=/work" -w /work -e K6_BASE_URL=http://gateway:3000/api -e K6_TIQUETERA_ID -e K6_ORDEN_JSON -e K6_CAJERO_USERNAME -e K6_CAJERO_PASSWORD -e K6_MESERO_USERNAME -e K6_MESERO_PASSWORD -e K6_CLIENTE_USERNAME -e K6_CLIENTE_PASSWORD -e DEMO_RUN_ID grafana/k6:0.57.0 run infra/demo/k6/carga-1000.js
 node infra/demo/caos.mjs caja-lider
 node infra/demo/caos.mjs cocina-cola
 node infra/demo/invariantes.mjs
@@ -73,3 +79,7 @@ Para k6 de carga mixta también configura `K6_ORDEN_JSON` con una orden válida 
 10. **¿Es alta disponibilidad si hay réplicas?** No en términos de infraestructura: todos los contenedores están en una sola máquina. Se demuestra recuperación de algunos procesos mientras Docker, host y dependencias únicas siguen disponibles, no tolerancia a la pérdida de host.
 11. **¿Qué prueba que soporta 1.000 usuarios?** Solo un resultado real de k6 con su resumen, criterios, hardware y configuración. El script define 1.000 VUs; su presencia o un panel saludable no demuestra que ya se ejecutó ni que cumpla umbrales.
 12. **¿Qué falta para producción?** Como mínimo, PostgreSQL/Redis/RabbitMQ con redundancia y recuperación probada, despliegue en más de un host, secretos y permisos endurecidos, migraciones, backups/restore probados, alertas, pruebas de carga repetibles y validación de seguridad. No se debe exponer el socket Docker ni usar `DB_SYNC=true` como sustituto de migraciones.
+
+## Cuentas para el ensayo
+
+Solo demo: `isa` / Isa / admin, `yenser` / Yenser / cajero, `pepe` / Pepe / mesero, `kaiser` / Kaiser / cliente y `luis` / Luis / segundo mesero. Clave de todos: `12345678`. No existe rol cocina. Ejecutar la [siembra del kit](../../infra/demo/README.md) antes del ensayo; la guía explica cómo renombrar las cuentas anteriores conservando sus IDs y autenticar la primera migración con el administrador existente. No usar estas claves en producción.

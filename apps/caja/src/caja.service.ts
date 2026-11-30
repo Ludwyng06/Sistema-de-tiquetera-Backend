@@ -60,6 +60,9 @@ export class CajaService implements OnModuleDestroy {
   readonly payments: Counter;
   private timer: ReturnType<typeof setInterval>;
   private syncing = false;
+  // Logs are immutable and append-only. Once a prefix has been compared and
+  // replicated, compare its last entry plus the new suffix on the next tick.
+  private syncCheckpoint = 0;
   private replicationTail: Promise<unknown> = Promise.resolve();
   private tail: Promise<unknown> = Promise.resolve();
   constructor(
@@ -175,6 +178,7 @@ export class CajaService implements OnModuleDestroy {
       });
   }
   async catchUp() {
+    this.syncCheckpoint = 0;
     let remote: CajaLog[];
     try {
       remote = await this.http.request<CajaLog[]>(this.peer('log?desde=0'), {
@@ -253,11 +257,23 @@ export class CajaService implements OnModuleDestroy {
   private async syncPeerOnce() {
     this.syncing = true;
     try {
+      const since = Math.max(0, this.syncCheckpoint - 1);
       const remote = await this.http.request<CajaLog[]>(
-        this.peer('log?desde=0'),
+        this.peer(`log?desde=${since}`),
         { internal: true, retries: 0, timeoutMs: 500 },
       );
-      const local = await this.log();
+      const local = await this.log(since);
+      if (
+        this.syncCheckpoint > 0 &&
+        (remote[0]?.seq !== this.syncCheckpoint ||
+          local[0]?.seq !== this.syncCheckpoint)
+      ) {
+        // A replaced/lagging peer must receive the missing prefix, rather
+        // than repeatedly rejecting a suffix with SEQ_FALTANTE.
+        this.syncCheckpoint = 0;
+        await this.syncPeerOnce();
+        return;
+      }
       const overlap = Math.min(local.length, remote.length);
       if (
         remote.length > local.length ||
@@ -281,8 +297,10 @@ export class CajaService implements OnModuleDestroy {
           timeoutMs: 500,
         });
       }
+      this.syncCheckpoint = local[local.length - 1]?.seq ?? 0;
       this.degraded.set(0);
     } catch {
+      this.syncCheckpoint = 0;
       this.degraded.set(1);
     } finally {
       this.syncing = false;

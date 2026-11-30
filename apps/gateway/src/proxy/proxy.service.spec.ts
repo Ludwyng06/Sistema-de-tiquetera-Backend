@@ -7,9 +7,167 @@ import {
   publicUpstream,
   routedService,
 } from './proxy.service';
-import { UpstreamsService } from './upstreams.service';
+import { Upstream, UpstreamsService } from './upstreams.service';
+import { CircuitBreaker } from './resilience';
+import * as http from 'node:http';
+import { PassThrough } from 'node:stream';
 
 describe('proxy boundary', () => {
+  it('bounds a read queue before local waiting can open the upstream circuit', async () => {
+    const record = jest.fn();
+    const proxy = new ProxyService(
+      {
+        queueRejected: { inc: jest.fn() },
+        record,
+      } as unknown as UpstreamsService,
+      {} as JwtService,
+      {} as MetricsService,
+    );
+    const agent = (proxy as any).httpAgent;
+    const poolKey = agent.getName({ host: 'menu-1', port: 3000 });
+    agent.requests[poolKey] = Array.from({ length: 8 }, () => ({}));
+    const node = new Upstream(
+      'menu',
+      'menu-1',
+      'http://menu-1:3000',
+      new CircuitBreaker(),
+    );
+    const req = {
+      originalUrl: '/api/comidas',
+      method: 'GET',
+      resume: jest.fn(),
+      header: jest.fn(),
+    };
+    const res = {
+      setHeader: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+    try {
+      await expect(
+        (proxy as any).attempt(node, req, res, 2000, true, true),
+      ).resolves.toBe(false);
+      expect(res.status).toHaveBeenCalledWith(429);
+      expect(record).not.toHaveBeenCalled();
+      expect(node.circuit.state).toBe('closed');
+    } finally {
+      delete agent.requests[poolKey];
+      proxy.onModuleDestroy();
+    }
+  });
+  it.each(['GET', 'POST'])(
+    'replays a stale keep-alive socket only for a bodyless GET (%s)',
+    async (method) => {
+      const record = jest.fn();
+      const failed = jest.fn();
+      const proxy = new ProxyService(
+        { record, failed } as unknown as UpstreamsService,
+        {} as JwtService,
+        {} as MetricsService,
+      );
+      const node = new Upstream(
+        'menu',
+        'menu-1',
+        'http://menu-1:3000',
+        new CircuitBreaker(),
+      );
+      const req = Object.assign(new PassThrough(), {
+        originalUrl: '/api/comidas',
+        method,
+        headers: {},
+        header: () => 'stale-socket-test',
+      });
+      const res = Object.assign(new PassThrough(), { setHeader: jest.fn() });
+      const agents: unknown[] = [];
+      const request = jest
+        .spyOn(jest.requireActual<typeof http>('node:http'), 'request')
+        .mockImplementation(((...args: any[]) => {
+          agents.push(args[1].agent);
+          const outgoing = Object.assign(new PassThrough(), {
+            reusedSocket: agents.length === 1,
+          });
+          outgoing.once('finish', () => {
+            if (agents.length === 1)
+              outgoing.destroy(
+                Object.assign(new Error('socket hang up'), {
+                  code: 'ECONNRESET',
+                }),
+              );
+            else {
+              const incoming = Object.assign(new PassThrough(), {
+                statusCode: 200,
+                headers: {},
+              });
+              args[2](incoming);
+              incoming.end('{}');
+            }
+          });
+          return outgoing;
+        }) as unknown as typeof http.request);
+      req.end();
+      try {
+        await expect(
+          (proxy as any).attempt(node, req, res, 2000, false, method === 'GET'),
+        ).resolves.toBe(method !== 'GET');
+        expect(request).toHaveBeenCalledTimes(method === 'GET' ? 2 : 1);
+        if (method === 'GET') {
+          expect(agents[1]).toBe(false);
+          expect(failed).not.toHaveBeenCalled();
+          expect(record).toHaveBeenCalledWith(node, 200, expect.any(Number));
+        } else expect(failed).toHaveBeenCalledTimes(1);
+      } finally {
+        request.mockRestore();
+        proxy.onModuleDestroy();
+        req.destroy();
+        res.destroy();
+      }
+    },
+  );
+  it('returns retryable 429 before forwarding an order when its transport queue is full', async () => {
+    const queueRejected = { inc: jest.fn() };
+    const record = jest.fn();
+    const proxy = new ProxyService(
+      { queueRejected, record } as unknown as UpstreamsService,
+      {} as JwtService,
+      {} as MetricsService,
+    );
+    const agent = (proxy as any).httpAgent;
+    const poolKey = agent.getName({ host: 'ordenes', port: 3000 });
+    agent.requests[poolKey] = Array.from({ length: 16 }, () => ({}));
+    const circuit = new CircuitBreaker();
+    circuit.state = 'half-open';
+    circuit.acquire();
+    const node = new Upstream(
+      'ordenes',
+      'ordenes',
+      'http://ordenes:3000',
+      circuit,
+    );
+    const req = {
+      originalUrl: '/api/ordenes',
+      method: 'POST',
+      resume: jest.fn(),
+      header: jest.fn(() => 'request-1'),
+    } as unknown as Request;
+    const res = {
+      setHeader: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    } as unknown as Response;
+    try {
+      await expect(
+        (proxy as any).attempt(node, req, res, 2000, false, false),
+      ).resolves.toBe(false);
+      expect(res.status).toHaveBeenCalledWith(429);
+      expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '1');
+      expect(req.resume).toHaveBeenCalled();
+      expect(record).not.toHaveBeenCalled();
+      expect(circuit.available()).toBe(true);
+    } finally {
+      delete agent.requests[poolKey];
+      proxy.onModuleDestroy();
+    }
+  });
   it('routes every contracted prefix and denies unknown or inherited object keys', () => {
     for (const route of [
       'comidas',

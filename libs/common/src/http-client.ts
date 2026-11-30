@@ -1,6 +1,7 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, OnModuleDestroy, Optional } from '@nestjs/common';
 import { requestContext, requestId } from './context';
 import { MICRO_CONFIG, MicroConfig } from './config';
+import { PooledHttpTransport } from './http-transport';
 
 export const backoffMs = (attempt: number, random = Math.random, base = 100) =>
   Math.min(2000, base * 2 ** attempt) * (0.5 + random() * 0.5);
@@ -19,7 +20,11 @@ export interface InternalRequest {
 }
 
 @Injectable()
-export class HttpClient {
+export class HttpClient implements OnModuleDestroy {
+  private readonly transport = new PooledHttpTransport();
+  onModuleDestroy() {
+    this.transport.close();
+  }
   constructor(
     @Optional() @Inject(MICRO_CONFIG) private readonly config?: MicroConfig,
   ) {}
@@ -67,7 +72,7 @@ export class HttpClient {
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), options.timeoutMs ?? 2000);
       try {
-        const response = await fetch(url, {
+        const response = await this.transport.fetch(url, {
           method,
           headers,
           body:

@@ -122,6 +122,7 @@ export class UpstreamsService implements OnModuleInit, OnModuleDestroy {
   readonly requests: Counter;
   readonly circuitStates: Gauge;
   readonly rateLimited: Counter;
+  readonly queueRejected: Counter;
   private readonly rotations = new Map<UpstreamService, RoundRobin<Upstream>>();
   private readonly timers: ReturnType<typeof setInterval>[] = [];
   private healthBusy = false;
@@ -147,6 +148,12 @@ export class UpstreamsService implements OnModuleInit, OnModuleDestroy {
     this.rateLimited = new Counter({
       name: 'gateway_rate_limited_total',
       help: 'Requests refused by IP rate limit',
+      registers: [metrics.registry],
+    });
+    this.queueRejected = new Counter({
+      name: 'gateway_upstream_queue_rejected_total',
+      help: 'Requests rejected before reaching an upstream due to queue pressure',
+      labelNames: ['service', 'node'],
       registers: [metrics.registry],
     });
     const urls: Record<UpstreamService, string> = {

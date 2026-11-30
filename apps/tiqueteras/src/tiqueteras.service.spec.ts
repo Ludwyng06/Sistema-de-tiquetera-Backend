@@ -1,5 +1,5 @@
 import { Registry } from 'prom-client';
-import { TiqueteraLock, RELEASE_LOCK } from './tiquetera-lock';
+import { ACQUIRE_LOCK, TiqueteraLock, RELEASE_LOCK } from './tiquetera-lock';
 import { TiqueterasService } from './tiqueteras.service';
 import { Tiquetera } from './entities/tiquetera.entity';
 import { TipoMovimiento } from './entities/movimiento-tiquetera.entity';
@@ -20,7 +20,13 @@ function fixture() {
   let sequence = 0;
   const redis = {
     eval: jest.fn(
-      async (script: string, _count: number, key: string, owner?: string) => {
+      async (
+        script: string,
+        _count: number,
+        key: string,
+        owner?: string,
+        nodeId?: string,
+      ) => {
         if (script === RELEASE_LOCK) {
           if (redisValues.get(key) === owner) {
             redisValues.delete(key);
@@ -28,14 +34,15 @@ function fixture() {
           }
           return 0;
         }
-        return String(++sequence);
+        if (script === ACQUIRE_LOCK) {
+          if (redisValues.has(key)) return null;
+          const token = String(++sequence);
+          redisValues.set(key, `${nodeId}:${token}`);
+          return token;
+        }
+        throw new Error('Unexpected Lua script');
       },
     ),
-    set: jest.fn(async (key: string, owner: string) => {
-      if (redisValues.has(key)) return null;
-      redisValues.set(key, owner);
-      return 'OK';
-    }),
   };
   const lock = new TiqueteraLock(
     redis as never,
@@ -114,6 +121,30 @@ function fixture() {
     }),
   };
   const db = {
+    getRepository: jest.fn(() => ({
+      find: jest.fn(async ({ where }) =>
+        Promise.all(
+          [...responses.keys()]
+            .filter((key: string) =>
+              key.startsWith(where.key.value.slice(0, -1)),
+            )
+            .map(async (key: string) => ({
+              key,
+              response: await responses.get(key),
+            })),
+        ),
+      ),
+      findBy: jest.fn(async ({ key }) =>
+        Promise.all(
+          key.value
+            .filter((key: string) => responses.has(key))
+            .map(async (key: string) => ({
+              key,
+              response: await responses.get(key),
+            })),
+        ),
+      ),
+    })),
     query: jest.fn(async (sql: string) => {
       expect(sql).toContain('t.total_asignado + COALESCE(m.delta,0)');
       // movimientos_tiquetera.tiquetera_id is varchar, tiqueteras.id is uuid:
@@ -136,17 +167,131 @@ function fixture() {
       ];
     }),
   };
+  const repository = {
+    findOne: jest.fn(async () => ({ ...wallet })),
+    findOneBy: jest.fn(async () => ({ ...wallet })),
+  };
   const service = new TiqueterasService(
-    { findOneBy: jest.fn(async () => ({ ...wallet })) } as never,
+    repository as never,
     db as never,
     {} as never,
     idempotency as never,
     lock,
   );
-  return { service, wallet, movements, manager, lock, redis, redisValues, db };
+  return {
+    service,
+    wallet,
+    movements,
+    manager,
+    lock,
+    redis,
+    redisValues,
+    db,
+    idempotency,
+    repository,
+  };
 }
 
 describe('tiqueteras distributed balance protocol (mocks)', () => {
+  it('acquires Redis before opening the idempotent transaction and releases after commit', async () => {
+    const { service, redis, idempotency } = fixture();
+    const events: string[] = [];
+    const evalRedis = redis.eval.getMockImplementation();
+    redis.eval.mockImplementation(async (script, count, key, owner, nodeId) => {
+      if (script === RELEASE_LOCK) events.push('released');
+      const result = await evalRedis(script, count, key, owner, nodeId);
+      if (script === ACQUIRE_LOCK && result) events.push('acquired');
+      return result;
+    });
+    const execute = idempotency.execute.getMockImplementation();
+    idempotency.execute.mockImplementation(async (key, operation) => {
+      events.push('transaction');
+      const result = await execute(key, operation);
+      events.push('committed');
+      return result;
+    });
+    await service.consumir('wallet', { tickets: 1, ordenId: 'order' }, 'key');
+    expect(events).toEqual([
+      'acquired',
+      'transaction',
+      'committed',
+      'released',
+    ]);
+  });
+  it('rejects an exhausted wallet without acquiring Redis or opening a transaction', async () => {
+    const { service, wallet, redis, idempotency } = fixture();
+    wallet.saldoDisponible = 0;
+    await expect(
+      service.consumir('wallet', { tickets: 1, ordenId: 'order' }, 'new'),
+    ).rejects.toMatchObject({ status: 409, message: 'SALDO_INSUFICIENTE' });
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(idempotency.execute).not.toHaveBeenCalled();
+  });
+
+  it('replays a completed debit after it exhausts the wallet', async () => {
+    const { service, wallet, movements, redis } = fixture();
+    const body = { tickets: 10, ordenId: 'order' };
+    const response = await service.consumir('wallet', body, 'last-debit');
+    expect(wallet.saldoDisponible).toBe(0);
+    redis.eval.mockClear();
+    await expect(
+      service.consumir('wallet', body, 'last-debit'),
+    ).resolves.toEqual(response);
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(movements).toHaveLength(1);
+  });
+
+  it('shares the exhausted-version replay snapshot across concurrent rejections', async () => {
+    const { service, wallet, db, redis } = fixture();
+    wallet.saldoDisponible = 0;
+    const results = await Promise.allSettled(
+      Array.from({ length: 100 }, (_, index) =>
+        service.consumir(
+          'wallet',
+          { tickets: 1, ordenId: `order-${index}` },
+          `key-${index}`,
+        ),
+      ),
+    );
+    expect(results.every((result) => result.status === 'rejected')).toBe(true);
+    expect(db.getRepository).toHaveBeenCalledTimes(1);
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  it('invalidates replay absence after a recharge and a new debit change the version', async () => {
+    const { service, wallet } = fixture();
+    wallet.saldoDisponible = 0;
+    await expect(
+      service.consumir('wallet', { tickets: 1, ordenId: 'new' }, 'new-key'),
+    ).rejects.toMatchObject({ status: 409 });
+    await service.cargarSaldo('wallet', 1, 'cashier', undefined, 'recharge');
+    const body = { tickets: 1, ordenId: 'new' };
+    const result = await service.consumir('wallet', body, 'new-key');
+    expect(wallet.saldoDisponible).toBe(0);
+    await expect(service.consumir('wallet', body, 'new-key')).resolves.toEqual(
+      result,
+    );
+  });
+
+  it('bounds a stalled balance observation at 200ms without starting a debit', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service, repository, redis, idempotency } = fixture();
+      repository.findOne.mockImplementation(
+        () => new Promise<never>(() => undefined),
+      );
+      const result = service
+        .consumir('wallet', { tickets: 1, ordenId: 'order' }, 'key')
+        .catch((error) => error);
+      await jest.advanceTimersByTimeAsync(200);
+      const error = await result;
+      expect(error).toMatchObject({ status: 409, message: 'LOCK_OCUPADO' });
+      expect(redis.eval).not.toHaveBeenCalled();
+      expect(idempotency.execute).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   it('keeps saldoInicial fixed on recharge and checks invariants against total_asignado', async () => {
     const { service, wallet, movements } = fixture();
     // A caller-supplied non-UUID key is valid; the generated default must not narrow its type.

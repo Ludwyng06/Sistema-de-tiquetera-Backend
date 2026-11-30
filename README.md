@@ -36,7 +36,7 @@ Por defecto, la API escucha en `http://localhost:3000/api`. Configura PostgreSQL
 | `npm run test:load:report` / `npm run test:load:dashboard` | Resultados JSON / envío a InfluxDB local |
 | `npm run test:load -- infra/k6/run-tests.js` | Ejecutar un archivo k6 explícito |
 
-Usa una BD de pruebas y usuarios precargados: las pruebas de carga crean operaciones. Exporta `K6_BASE_URL` (por defecto `http://localhost:3000/api`), `K6_MESERO_PASSWORD`, `K6_CAJERO_PASSWORD` y `K6_CLIENTE_PASSWORD` en el entorno del proceso k6. Los usuarios se configuran con `K6_MESERO_USERNAME`, `K6_CAJERO_USERNAME` y `K6_CLIENTE_USERNAME` (por defecto `mesero_test`, `cajero_test` y `cliente_test`). k6 local no carga `.env` automáticamente. Las pruebas Cypress viven en el repositorio frontend.
+Usa una BD de pruebas y usuarios precargados: las pruebas de carga crean operaciones. Exporta `K6_BASE_URL` (por defecto `http://localhost:3000/api`), `K6_MESERO_PASSWORD`, `K6_CAJERO_PASSWORD` y `K6_CLIENTE_PASSWORD` en el entorno del proceso k6. Los usuarios se configuran con `K6_MESERO_USERNAME`, `K6_CAJERO_USERNAME` y `K6_CLIENTE_USERNAME` (por defecto `pepe`, `yenser` y `kaiser`). k6 local no carga `.env` automáticamente. Las pruebas Cypress viven en el repositorio frontend.
 
 ## Infraestructura y documentación
 
@@ -86,12 +86,16 @@ URLs desde el host:
 | Panel de operaciones | `http://localhost:4200/admin/operaciones` | Inicia el frontend con `npm start` desde `tiquetera-app`; entra como admin |
 | RabbitMQ Management | No tiene URL publicada en este Compose | `rabbitmq:15672` solo está en la red Docker; no hay mapeo de puerto al host. Para inspección desde el host usa `docker compose -f docker-compose.micro.yml exec rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged`. |
 
+Las cuentas públicas de demo son `isa` (Isa, admin), `yenser` (Yenser, cajero), `pepe` (Pepe, mesero), `kaiser` (Kaiser, cliente) y `luis` (Luis, segundo mesero porque no existe rol cocina), todas con clave `12345678`. Estos valores de `.env.example` son exclusivamente para una demo desechable; sustituirlos fuera de ella. La siembra actualiza los usuarios demo anteriores conservando sus IDs; si la BD ya tiene un admin, seguir el procedimiento de autenticación inicial en la guía del kit. No se cambió la política de contraseñas del servidor.
+
 Con el stack levantado, prepara las credenciales de prueba y fixtures indicados en [la guía del kit de demo](infra/demo/README.md). Desde esta carpeta, los comandos principales son:
 
 ```powershell
 node infra/demo/sembrar.mjs
-k6 run infra/demo/k6/carga-1000.js
-k6 run infra/demo/k6/contencion-tiquetera.js
+# Preparar las dos wallets y K6_ORDEN_JSON según infra/demo/README.md.
+$env:MSYS_NO_PATHCONV = '1'
+docker run --rm --network tiquetera-micro_default --mount "type=bind,source=$($PWD.Path),target=/work" -w /work -e K6_BASE_URL=http://gateway:3000/api -e K6_TIQUETERA_ID -e K6_ORDEN_JSON -e K6_CAJERO_USERNAME -e K6_CAJERO_PASSWORD -e K6_MESERO_USERNAME -e K6_MESERO_PASSWORD -e K6_CLIENTE_USERNAME -e K6_CLIENTE_PASSWORD -e DEMO_RUN_ID grafana/k6:0.57.0 run infra/demo/k6/carga-1000.js
+docker run --rm --network tiquetera-micro_default --mount "type=bind,source=$($PWD.Path),target=/work" -w /work -e K6_BASE_URL=http://gateway:3000/api -e K6_CONTENCION_ID -e K6_CAJERO_USERNAME -e K6_CAJERO_PASSWORD -e DEMO_RUN_ID grafana/k6:0.57.0 run infra/demo/k6/contencion-tiquetera.js
 node infra/demo/caos.mjs caja-lider
 node infra/demo/caos.mjs tiquetera-replica
 node infra/demo/caos.mjs menu-replica
@@ -99,6 +103,6 @@ node infra/demo/caos.mjs cocina-cola
 node infra/demo/invariantes.mjs
 ```
 
-La siembra y los experimentos requieren credenciales de admin y, según el flujo, cajero/mesero/cliente; los de caos requieren además el mismo `CHAOS_TOKEN` de `.env`. Consulta la guía enlazada para configurar variables, saldo de prueba y comandos de restauración. **Sincroniza el reloj del host (NTP): los leases dependen del tiempo.** Los resultados de la carga y el caos dependen del hardware, la red y la configuración local; el kit documenta criterios, pero no se deben presentar ejecuciones aún no realizadas como evidencia.
+La siembra y los experimentos requieren credenciales de admin y, según el flujo, cajero/mesero/cliente; los de caos requieren además el mismo `CHAOS_TOKEN` de `.env`. Consulta la guía enlazada para configurar variables, saldo de prueba y comandos de restauración. La aceptación k6 usa la red interna de Compose y atraviesa el gateway; los fallos del relay por `host.docker.internal` con poca RAM en Windows están documentados separadamente en [G5-bis](infra/demo/G5-BIS-DIAGNOSTICO.md). **Sincroniza el reloj del host (NTP): los leases dependen del tiempo.** Los resultados de la carga y el caos dependen del hardware, la red y la configuración local; el kit documenta criterios, pero no se deben presentar ejecuciones aún no realizadas como evidencia.
 
 Documentación nueva: [decisiones técnicas](docs/microservicios/DECISIONES.md), [diagramas](docs/microservicios/DIAGRAMAS.md) y [guion de sustentación y preguntas](docs/microservicios/GUION-SUSTENTACION.md). La arquitectura y los contratos están en [ARQUITECTURA.md](docs/microservicios/ARQUITECTURA.md).

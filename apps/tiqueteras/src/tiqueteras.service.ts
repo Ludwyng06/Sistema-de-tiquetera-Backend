@@ -5,8 +5,20 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, DataSource, EntityManager, Repository } from 'typeorm';
-import { HttpClient, IdempotencyService } from '@app/common';
+import {
+  Between,
+  DataSource,
+  EntityManager,
+  In,
+  Like,
+  Repository,
+} from 'typeorm';
+import {
+  HttpClient,
+  IdempotencyKey,
+  IdempotencyService,
+  measurePhase,
+} from '@app/common';
 import { randomUUID } from 'crypto';
 import { Tiquetera } from './entities/tiquetera.entity';
 import {
@@ -37,6 +49,26 @@ type Cliente = { id: string; nombre: string; pin?: string; rol?: string };
 
 @Injectable()
 export class TiqueterasService {
+  private replayBatch?: Map<
+    string,
+    {
+      resolve: (response: MovimientoResponse | undefined) => void;
+      reject: (error: unknown) => void;
+    }[]
+  >;
+  private readonly exhaustedReplays = new Map<
+    string,
+    {
+      version: number;
+      until: number;
+      responses: Promise<Map<string, MovimientoResponse> | undefined>;
+    }
+  >();
+  // Coalesce concurrent observations without retaining a stale balance cache.
+  private readonly balanceReads = new Map<
+    string,
+    Promise<Pick<Tiquetera, 'id' | 'saldoDisponible' | 'version'> | null>
+  >();
   constructor(
     @InjectRepository(Tiquetera)
     private readonly repository: Repository<Tiquetera>,
@@ -289,14 +321,155 @@ export class TiqueterasService {
       throw new BadRequestException('ordenId requerido');
     if (tipo === 'devolucion' && !input.movimientoOrigenId)
       throw new BadRequestException('movimientoOrigenId requerido');
-    // The idempotency row and movement commit atomically, with cross-replica advisory locking.
-    return this.idempotency.execute(
-      `tiquetera:${id}:${tipo}:${key}`,
-      (manager) =>
-        this.lock.run(id, (token) =>
-          this.apply(manager, id, input, n, ordenId, tipo, token),
+    if (tipo === 'consumo') {
+      let timer: ReturnType<typeof setTimeout>;
+      const previous = await Promise.race([
+        measurePhase('preflight', () => this.consumptionPreflight(id, n, key)),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () =>
+              reject(
+                new ConflictException({
+                  error: 'LOCK_OCUPADO',
+                  message: 'LOCK_OCUPADO',
+                }),
+              ),
+            200,
+          );
+        }),
+      ]).finally(() => clearTimeout(timer));
+      if (previous) return previous;
+    }
+    // Wait for Redis before reserving a Postgres transaction connection. Keep
+    // the lock until the movement + idempotency response have committed.
+    return this.lock.run(
+      id,
+      (token) =>
+        measurePhase('transaction', () =>
+          this.idempotency.execute(
+            `tiquetera:${id}:${tipo}:${key}`,
+            (manager) =>
+              this.apply(manager, id, input, n, ordenId, tipo, token),
+          ),
         ),
+      tipo === 'consumo'
+        ? () =>
+            measurePhase('preflight', () =>
+              this.consumptionPreflight(id, n, key),
+            )
+        : undefined,
     );
+  }
+  private async consumptionPreflight(
+    id: string,
+    n: number,
+    key: string,
+  ): Promise<MovimientoResponse | undefined> {
+    let read = this.balanceReads.get(id);
+    if (!read) {
+      read = this.repository.findOne({
+        where: { id },
+        select: { id: true, saldoDisponible: true, version: true },
+      });
+      this.balanceReads.set(id, read);
+      // Delete only this observation; do not cache a balance across commits.
+      void read
+        .finally(() => {
+          if (this.balanceReads.get(id) === read) this.balanceReads.delete(id);
+        })
+        .catch(() => undefined);
+    }
+    const observed = await measurePhase('balance_read', () => read);
+    if (!observed) throw new NotFoundException('Tiquetera no encontrada');
+    if (observed.saldoDisponible < n) {
+      // A completed debit must replay even if it exhausted the wallet.
+      const previous = await measurePhase('idempotency_lookup', () =>
+        this.exhaustedReplay(
+          id,
+          observed.version,
+          `tiquetera:${id}:consumo:${key}`,
+        ),
+      );
+      if (previous) return previous;
+      throw new ConflictException({
+        error: 'SALDO_INSUFICIENTE',
+        message: 'SALDO_INSUFICIENTE',
+      });
+    }
+  }
+  private async exhaustedReplay(id: string, version: number, key: string) {
+    let entry = this.exhaustedReplays.get(id);
+    if (!entry || entry.version !== version || entry.until <= Date.now()) {
+      // At an exhausted balance/version, no new successful debit can commit
+      // without a recharge/refund changing that version. A bounded snapshot of
+      // committed replay keys therefore also proves absence for new keys.
+      const responses = this.db
+        .getRepository(IdempotencyKey)
+        .find({
+          where: { key: Like(`tiquetera:${id}:consumo:%`) },
+          take: 1001,
+        })
+        .then((rows) =>
+          rows.length > 1000
+            ? undefined
+            : new Map(
+                rows.map((row) => [
+                  row.key,
+                  row.response as MovimientoResponse,
+                ]),
+              ),
+        );
+      entry = { version, until: Date.now() + 1000, responses };
+      if (this.exhaustedReplays.size >= 32)
+        this.exhaustedReplays.delete(this.exhaustedReplays.keys().next().value);
+      this.exhaustedReplays.set(id, entry);
+      const current = entry;
+      void responses.catch(() => {
+        if (this.exhaustedReplays.get(id) === current)
+          this.exhaustedReplays.delete(id);
+      });
+    }
+    const responses = await entry.responses;
+    // Large histories keep indexed per-key batching instead of unbounded RAM.
+    return responses ? responses.get(key) : this.findReplay(key);
+  }
+  private findReplay(key: string): Promise<MovimientoResponse | undefined> {
+    return new Promise((resolve, reject) => {
+      if (!this.replayBatch) {
+        const batch = new Map<
+          string,
+          { resolve: typeof resolve; reject: typeof reject }[]
+        >();
+        this.replayBatch = batch;
+        // One indexed IN query for all rejected requests in this 1ms batch,
+        // rather than reserving one pool connection for every rejection.
+        setTimeout(() => {
+          if (this.replayBatch === batch) this.replayBatch = undefined;
+          void this.db
+            .getRepository(IdempotencyKey)
+            .findBy({ key: In([...batch.keys()]) })
+            .then(
+              (rows) => {
+                const responses = new Map(
+                  rows.map((row) => [row.key, row.response]),
+                );
+                for (const [key, waiters] of batch)
+                  for (const waiter of waiters)
+                    waiter.resolve(
+                      responses.get(key) as MovimientoResponse | undefined,
+                    );
+              },
+              (error) => {
+                for (const waiters of batch.values())
+                  for (const waiter of waiters) waiter.reject(error);
+              },
+            );
+        }, 1);
+      }
+      const waiters = this.replayBatch.get(key) ?? [];
+      waiters.push({ resolve, reject });
+      this.replayBatch.set(key, waiters);
+    });
   }
   async apply(
     manager: EntityManager,

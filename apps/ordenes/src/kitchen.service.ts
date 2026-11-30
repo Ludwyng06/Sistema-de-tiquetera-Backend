@@ -4,7 +4,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { MetricsService, RabbitClient, requestContext } from '@app/common';
 import { Counter, Gauge } from 'prom-client';
 import { ConfirmChannel } from 'amqplib';
@@ -19,6 +19,7 @@ export class KitchenService implements OnModuleInit, OnModuleDestroy {
   private consumer: ConfirmChannel | null = null;
   private consumerTag: string | null = null;
   private stopping = false;
+  private readonly topologies = new WeakMap<ConfirmChannel, Promise<void>>();
   constructor(
     private readonly db: DataSource,
     private readonly rabbit: RabbitClient,
@@ -36,19 +37,28 @@ export class KitchenService implements OnModuleInit, OnModuleDestroy {
     });
   }
   onModuleInit() {
+    // API only commits the durable outbox; the independent worker publishes it.
+    if (process.env.COCINA_CONSUMER_ENABLED !== 'true') return;
     this.timer = setInterval(() => void this.tick(), 1000);
     void this.tick();
   }
-  private async topology(channel: ConfirmChannel) {
-    await channel.assertExchange('tiquetera.events', 'topic', {
-      durable: true,
-    });
-    await channel.assertQueue('cocina.pedidos', { durable: true });
-    await channel.bindQueue(
-      'cocina.pedidos',
-      'tiquetera.events',
-      'orden.confirmada',
-    );
+  private topology(channel: ConfirmChannel) {
+    let ready = this.topologies.get(channel);
+    if (ready) return ready;
+    ready = (async () => {
+      await channel.assertExchange('tiquetera.events', 'topic', {
+        durable: true,
+      });
+      await channel.assertQueue('cocina.pedidos', { durable: true });
+      await channel.bindQueue(
+        'cocina.pedidos',
+        'tiquetera.events',
+        'orden.confirmada',
+      );
+    })();
+    this.topologies.set(channel, ready);
+    void ready.catch(() => this.topologies.delete(channel));
+    return ready;
   }
   private async bounded<T>(action: () => Promise<T>): Promise<T> {
     let timer: ReturnType<typeof setTimeout>;
@@ -69,31 +79,40 @@ export class KitchenService implements OnModuleInit, OnModuleDestroy {
   async flush() {
     // Row lock permits API + worker to drain the same outbox without duplicate concurrent publication.
     // A crash after broker confirmation can redeliver: cocina's PK deduplicates it.
-    for (let n = 0; n < 100; n++) {
+    for (let n = 0; n < 10; n++) {
       const found = await this.db.transaction(async (manager) => {
-        const event = await manager
+        const events = await manager
           .getRepository(Outbox)
           .createQueryBuilder('o')
           .where('o.enviado = false')
           .orderBy('o.created_at', 'ASC')
+          .take(100)
           .setLock('pessimistic_write')
           .setOnLocked('skip_locked')
-          .getOne();
-        if (!event) return false;
+          .getMany();
+        if (!events.length) return false;
         await this.bounded(async () => {
           const channel = await this.rabbit.getChannel();
           await this.topology(channel);
-          await requestContext.run({ requestId: event.requestId }, () =>
-            this.rabbit.publish(
-              'tiquetera.events',
-              event.routingKey,
-              event.payload,
-              { 'x-request-id': event.requestId },
+          await Promise.all(
+            events.map((event) =>
+              requestContext.run({ requestId: event.requestId }, () =>
+                this.rabbit.publish(
+                  'tiquetera.events',
+                  event.routingKey,
+                  event.payload,
+                  { 'x-request-id': event.requestId },
+                ),
+              ),
             ),
           );
         });
-        event.enviado = true;
-        await manager.save(Outbox, event);
+        await manager
+          .getRepository(Outbox)
+          .update(
+            { id: In(events.map((event) => event.id)) },
+            { enviado: true },
+          );
         return true;
       });
       if (!found) break;

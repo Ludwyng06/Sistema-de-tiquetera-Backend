@@ -1,6 +1,6 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { ensureRequestId, MetricsService } from '@app/common';
+import { cachedLookup, ensureRequestId, MetricsService } from '@app/common';
 import { Request, Response, NextFunction } from 'express';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -11,6 +11,12 @@ import {
   UpstreamsService,
   UpstreamService,
 } from './upstreams.service';
+
+// Node exposes getName at runtime, including HTTPS-specific pool key fields;
+// the bundled @types/node version omits its declaration.
+type NamedPoolAgent = http.Agent & {
+  getName(options: http.RequestOptions): string;
+};
 
 const MENU_PATHS = [
   'comidas',
@@ -86,17 +92,27 @@ export function externalInternalPath(url: string) {
 
 @Injectable()
 export class ProxyService implements OnModuleDestroy {
+  private readonly logger = new Logger(ProxyService.name);
   readonly limiter = new IpRateLimiter(
     Number(process.env.RATE_LIMIT_RPS ?? 200),
   );
   private readonly cleanup = setInterval(() => this.limiter.prune(), 10000);
+  private readonly lookup = cachedLookup();
   private readonly httpAgent = new http.Agent({
     keepAlive: true,
-    maxSockets: 1024,
+    maxSockets: 32,
+    // Eight configured API origins; one busy origin must not consume another's
+    // socket budget. Keep only a small idle pool per origin.
+    maxTotalSockets: 256,
+    maxFreeSockets: 8,
+    lookup: this.lookup,
   });
   private readonly httpsAgent = new https.Agent({
     keepAlive: true,
-    maxSockets: 1024,
+    maxSockets: 32,
+    maxTotalSockets: 256,
+    maxFreeSockets: 8,
+    lookup: this.lookup,
   });
   private readonly localSamples: { at: number; ms: number }[] = [];
   constructor(
@@ -186,6 +202,19 @@ export class ProxyService implements OnModuleDestroy {
     error: string,
     message: string,
   ) {
+    if (statusCode >= 500) {
+      this.logger.error({
+        message: 'Proxy response failed',
+        source: 'gateway',
+        service: routedService(req.originalUrl),
+        instance: null,
+        status: statusCode,
+        route: req.originalUrl.split('?')[0],
+        method: req.method,
+        requestId: req.header('x-request-id'),
+        reason: message,
+      });
+    }
     res.status(statusCode).json({
       statusCode,
       error,
@@ -257,21 +286,77 @@ export class ProxyService implements OnModuleDestroy {
     timeoutMs: number,
     mayRetry: boolean,
     emptyGet: boolean,
+    freshSocket = false,
   ): Promise<boolean> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const started = Date.now();
       const target = new URL(req.originalUrl, node.url);
       const transport = target.protocol === 'https:' ? https : http;
+      const agent = (
+        target.protocol === 'https:' ? this.httpsAgent : this.httpAgent
+      ) as NamedPoolAgent;
+      const poolKey = agent.getName({
+        host: target.hostname,
+        port: target.port || (target.protocol === 'https:' ? 443 : 80),
+      });
+      const queued = agent.requests[poolKey]?.length ?? 0;
+      const reading = ['GET', 'HEAD'].includes(req.method);
+      if (
+        (node.service === 'ordenes' && queued >= 16) ||
+        (reading && queued >= 8)
+      ) {
+        this.upstreams.queueRejected.inc({
+          service: node.service,
+          node: node.nodeId,
+        });
+        node.circuit.cancel();
+        req.resume();
+        res.setHeader('Retry-After', '1');
+        this.error(
+          req,
+          res,
+          429,
+          'Too Many Requests',
+          reading
+            ? 'Capacidad de lectura ocupada; reintente'
+            : 'Cola de órdenes ocupada; reintente con la misma Idempotency-Key',
+        );
+        resolve(false);
+        return;
+      }
       let settled = false;
       let receivedHeaders = false;
+      let socketAssignedAt: number | undefined;
       let upstreamResponse: http.IncomingMessage | undefined;
-      const complete = (status: number, retry: boolean) => {
+      const complete = (
+        status: number,
+        retry: boolean,
+        reason = 'upstream_response',
+      ) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         req.off('aborted', aborted);
         res.off('close', closed);
-        this.upstreams.record(node, status, Date.now() - started);
+        if (reason === 'gateway_queue_timeout') node.circuit.cancel();
+        else this.upstreams.record(node, status, Date.now() - started);
+        if (status >= 500 && reason !== 'upstream_response') {
+          this.logger.error({
+            message: 'Proxy upstream failed',
+            source: reason,
+            service: node.service,
+            instance: node.nodeId,
+            status,
+            route: req.originalUrl.split('?')[0],
+            method: req.method,
+            requestId: req.header('x-request-id'),
+            durationMs: Date.now() - started,
+            queueMs:
+              socketAssignedAt === undefined
+                ? null
+                : socketAssignedAt - started,
+          });
+        }
         resolve(retry);
       };
       const outgoing = transport.request(
@@ -279,17 +364,31 @@ export class ProxyService implements OnModuleDestroy {
         {
           method: req.method,
           headers: forwardHeaders(req.headers),
-          agent:
-            target.protocol === 'https:' ? this.httpsAgent : this.httpAgent,
+          agent: freshSocket ? false : agent,
         },
         (incoming) => {
           upstreamResponse = incoming;
           receivedHeaders = true;
           const status = incoming.statusCode ?? 502;
+          // Log as soon as headers arrive, including retried responses and
+          // responses whose client disconnects before the body completes.
+          if (status >= 500) {
+            this.logger.error({
+              message: 'Proxy upstream failed',
+              source: 'upstream_response',
+              service: node.service,
+              instance: node.nodeId,
+              status,
+              route: req.originalUrl.split('?')[0],
+              method: req.method,
+              requestId: req.header('x-request-id'),
+              durationMs: Date.now() - started,
+            });
+          }
           incoming.once('error', () => {
             if (settled) return;
             this.upstreams.failed(node, started);
-            complete(502, false);
+            complete(502, false, 'upstream_stream_error');
             res.destroy();
           });
           if (status >= 500 && mayRetry) {
@@ -316,6 +415,9 @@ export class ProxyService implements OnModuleDestroy {
           incoming.pipe(res);
         },
       );
+      outgoing.once('socket', () => {
+        socketAssignedAt = Date.now();
+      });
       const aborted = () => {
         complete(499, false);
         outgoing.destroy();
@@ -326,15 +428,64 @@ export class ProxyService implements OnModuleDestroy {
       };
       req.once('aborted', aborted);
       res.once('close', closed);
-      outgoing.once('error', () => {
+      outgoing.once('error', (error: NodeJS.ErrnoException) => {
         if (settled) return;
+        // A peer can close an idle keep-alive socket just as we reuse it.
+        // Replay only a bodyless GET, once on a fresh connection, within the
+        // original deadline. This race is not evidence that the node is down.
+        const remaining = timeoutMs - (Date.now() - started);
+        if (
+          emptyGet &&
+          !freshSocket &&
+          !receivedHeaders &&
+          outgoing.reusedSocket &&
+          error.code === 'ECONNRESET' &&
+          remaining > 0
+        ) {
+          settled = true;
+          clearTimeout(timer);
+          req.off('aborted', aborted);
+          res.off('close', closed);
+          void this.attempt(
+            node,
+            req,
+            res,
+            remaining,
+            mayRetry,
+            emptyGet,
+            true,
+          ).then(resolve, reject);
+          return;
+        }
         this.upstreams.failed(node, started);
-        complete(502, !receivedHeaders);
+        complete(502, !receivedHeaders, 'upstream_transport_error');
         if (receivedHeaders) res.destroy();
       });
       const timer = setTimeout(() => {
-        this.upstreams.failed(node, started);
-        complete(504, !receivedHeaders);
+        if (!outgoing.socket) {
+          this.upstreams.queueRejected.inc({
+            service: node.service,
+            node: node.nodeId,
+          });
+          complete(429, false, 'gateway_queue_timeout');
+          req.unpipe(outgoing);
+          outgoing.destroy();
+          req.resume();
+          res.setHeader('Retry-After', '1');
+          this.error(
+            req,
+            res,
+            429,
+            'Too Many Requests',
+            'Capacidad de transporte ocupada; reintente con la misma Idempotency-Key',
+          );
+          return;
+        }
+        // A connected slow business request is not evidence the node is down.
+        // Active readiness probes remain responsible for health; genuine TCP
+        // connection errors/timeouts still remove the node immediately.
+        if (outgoing.socket.connecting) this.upstreams.failed(node, started);
+        complete(504, !receivedHeaders, 'upstream_timeout');
         outgoing.destroy();
         upstreamResponse?.destroy();
         if (receivedHeaders) res.destroy();

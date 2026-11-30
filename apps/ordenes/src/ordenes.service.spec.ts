@@ -66,17 +66,20 @@ describe('Durable order saga', () => {
         ),
     });
     const manager = {
+      getRepository: jest.fn(repository),
+      transaction: jest.fn(async (action: any) => action(manager)),
       save: (entity: any, row: any) => repository(entity).save(row),
       insert: async (entity: any, row: any) => rows(entity).push(row),
     };
     const runner = {
+      manager,
       connect: jest.fn(),
       query: jest.fn().mockResolvedValue([{ locked: true }]),
       release: jest.fn(),
     };
     const db = {
-      getRepository: repository,
-      transaction: async (action: any) => action(manager),
+      getRepository: jest.fn(repository),
+      transaction: jest.fn(async (action: any) => action(manager)),
       createQueryRunner: () => runner,
     };
     const clients = {
@@ -94,8 +97,89 @@ describe('Durable order saga', () => {
       kitchen as unknown as KitchenService,
       { registry: new Registry() } as MetricsService,
     );
-    return { service, clients, rows, order, runner, kitchen };
+    return { service, clients, rows, order, runner, kitchen, db, manager };
   }
+  it('uses the advisory-lock connection for saga SQL and its atomic outbox transaction', async () => {
+    const { service, order, db, manager, runner } = fixture();
+    await service.run(order.id);
+    expect(db.getRepository).not.toHaveBeenCalled();
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(manager.getRepository).toHaveBeenCalled();
+    expect(manager.transaction).toHaveBeenCalledTimes(1);
+    expect(runner.release).toHaveBeenCalledTimes(1);
+  });
+  it('returns durable PENDIENTE before the proxy deadline while retaining actual saga capacity', async () => {
+    const previous = process.env.ORDENES_MAX_INFLIGHT;
+    process.env.ORDENES_MAX_INFLIGHT = '2';
+    jest.useFakeTimers();
+    try {
+      const { service } = fixture();
+      let finish: () => void;
+      const work = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      jest.spyOn(service, 'run').mockImplementation(() => work);
+      jest
+        .spyOn(service as any, 'creationResponse')
+        .mockResolvedValue({ id: 'durable', estadoSaga: 'PENDIENTE' });
+      jest
+        .spyOn(service as any, 'createAccepted')
+        .mockImplementation((...args: any[]) =>
+          (service as any).completeCreation('durable', args[1], args[2]),
+        );
+      const first = service.create({}, 'first');
+      const second = service.create({}, 'second');
+      await jest.advanceTimersByTimeAsync(901);
+      expect(await first).toMatchObject({ estadoSaga: 'PENDIENTE' });
+      expect(await second).toMatchObject({ estadoSaga: 'PENDIENTE' });
+      await expect(service.create({}, 'excess')).rejects.toMatchObject({
+        status: 429,
+      });
+      expect((await service.activeOrders.get()).values[0].value).toBe(2);
+      finish();
+      await jest.advanceTimersByTimeAsync(0);
+      expect((await service.activeOrders.get()).values[0].value).toBe(0);
+    } finally {
+      jest.useRealTimers();
+      if (previous === undefined) delete process.env.ORDENES_MAX_INFLIGHT;
+      else process.env.ORDENES_MAX_INFLIGHT = previous;
+    }
+  });
+  it('rejects excess orders before persistence and releases admission slots after completion or failure', async () => {
+    const previous = process.env.ORDENES_MAX_INFLIGHT;
+    process.env.ORDENES_MAX_INFLIGHT = '2';
+    try {
+      const { service } = fixture();
+      let release: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const create = jest
+        .spyOn(service as any, 'createAccepted')
+        .mockImplementation(async () => {
+          await gate;
+          return { id: 'accepted', estadoSaga: 'CONFIRMADA' };
+        });
+      const first = service.create({}, 'first');
+      const second = service.create({}, 'second');
+      await expect(service.create({}, 'excess')).rejects.toMatchObject({
+        status: 429,
+      });
+      expect(create).toHaveBeenCalledTimes(2);
+      release();
+      await Promise.all([first, second]);
+      create.mockRejectedValueOnce(new Error('temporary failure'));
+      await expect(service.create({}, 'failure')).rejects.toThrow(
+        'temporary failure',
+      );
+      await expect(service.create({}, 'retry')).resolves.toMatchObject({
+        estadoSaga: 'CONFIRMADA',
+      });
+    } finally {
+      if (previous === undefined) delete process.env.ORDENES_MAX_INFLIGHT;
+      else process.env.ORDENES_MAX_INFLIGHT = previous;
+    }
+  });
   it('consumes, pays with stable keys, confirms and atomically queues one event', async () => {
     const { service, clients, rows, order } = fixture();
     await service.run(order.id);

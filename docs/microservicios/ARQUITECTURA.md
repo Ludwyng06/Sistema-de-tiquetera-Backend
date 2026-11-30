@@ -75,7 +75,7 @@ Resiliencia: circuit breaker por instancia (abre con ≥ 50 % de fallos en venta
 
 ## Contratos internos clave
 ### tiqueteras
-- `POST /tiqueteras/:id/consumir` body `{ tickets: int>0, ordenId }` + `Idempotency-Key` → 200 `{ tiqueteraId, saldoAnterior, saldoNuevo, fencingToken, movimientoId }`; 409 `SALDO_INSUFICIENTE`; 423 `LOCK_OCUPADO` tras agotar reintentos.
+- `POST /tiqueteras/:id/consumir` body `{ tickets: int>0, ordenId }` + `Idempotency-Key` → 200 `{ tiqueteraId, saldoAnterior, saldoNuevo, fencingToken, movimientoId }`; 409 `SALDO_INSUFICIENTE`; 409 `LOCK_OCUPADO` tras agotar reintentos (decidido 2026-11-29, sustituye el 423 anterior).
 - `POST /tiqueteras/:id/devolver` body `{ tickets, ordenId, movimientoOrigenId }` (compensación, idempotente).
 - Lock: `SET lock:tiquetera:{id} {nodeId}:{token} NX PX 2000`; `token = INCR fence:tiquetera:{id}`. El UPDATE exige `last_fencing_token < token` y guarda el token: un nodo con lock vencido no puede escribir.
 - Métricas: `tiquetera_lock_wait_seconds`, `tiquetera_consumos_total{resultado}`.

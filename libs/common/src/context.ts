@@ -14,7 +14,23 @@ export const requestContext = new AsyncLocalStorage<{
   requestId: string;
   authorization?: string;
   idempotencyKey?: string;
+  timing?: { started: number; phases: Record<string, number> };
 }>();
+export function recordPhase(name: string, ms: number) {
+  const timing = requestContext.getStore()?.timing;
+  if (timing) timing.phases[name] = (timing.phases[name] ?? 0) + ms;
+}
+export async function measurePhase<T>(
+  name: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const started = performance.now();
+  try {
+    return await operation();
+  } finally {
+    recordPhase(name, performance.now() - started);
+  }
+}
 export const requestId = () => requestContext.getStore()?.requestId;
 export function ensureRequestId(req: Request, res: Response) {
   const value = req.header('x-request-id');
@@ -37,6 +53,7 @@ export class CorrelationInterceptor implements NestInterceptor {
           requestId: id,
           authorization: req.header('authorization'),
           idempotencyKey: req.header('idempotency-key'),
+          timing: requestContext.getStore()?.timing,
         },
         () => {
           const subscription = next.handle().subscribe(subscriber);

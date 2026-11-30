@@ -140,6 +140,7 @@ export class RequestErrorFilter implements ExceptionFilter {
       typeof detail === 'object' && detail !== null
         ? (detail as Record<string, unknown>)
         : {};
+    if (statusCode === 429) res.setHeader('Retry-After', '1');
     if (statusCode >= 500)
       this.logger.error({
         message: 'Request failed',

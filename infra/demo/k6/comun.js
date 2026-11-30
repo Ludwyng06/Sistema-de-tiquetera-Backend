@@ -22,8 +22,8 @@ export function params(token, tipo, id) {
   responseCallback: tipo === 'lectura' ? http.expectedStatuses(200, 429) : expected };
 }
 export function login(role) {
-  const username = __ENV[`K6_${role}_USERNAME`];
-  const password = __ENV[`K6_${role}_PASSWORD`];
+  const username = __ENV[`K6_${role}_USERNAME`] || { ADMIN: 'isa', CAJERO: 'yenser', MESERO: 'pepe', CLIENTE: 'kaiser' }[role];
+  const password = __ENV[`K6_${role}_PASSWORD`] || '12345678';
   if (!username || !password) fail(`Faltan K6_${role}_USERNAME/PASSWORD`);
   const response = http.post(`${base}/auth/login`, JSON.stringify({ username, password }),
     { headers: { 'Content-Type': 'application/json' }, tags: { tipo: 'login' }, timeout: '5s' });

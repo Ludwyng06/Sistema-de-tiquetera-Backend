@@ -1,4 +1,4 @@
-import { api, login, list, save, jsonEnv, required, isMain } from './lib.mjs';
+import { api, login, list, save, jsonEnv, demoUsers, demoCredentials, isMain } from './lib.mjs';
 
 // Las rutas públicas de creación conservan los DTO del monolito. Ver README.
 export async function sembrar() {
@@ -9,15 +9,27 @@ export async function sembrar() {
     return api(path, token, 'POST', body, `demo:semilla:${label}`);
   }
   const users = {};
-  for (const [index, role] of ['CAJERO', 'MESERO', 'CLIENTE'].entries()) {
-    const username = required(`K6_${role}_USERNAME`);
-    users[role.toLowerCase()] = await ensure('/users', (u) => (u.usuario ?? u.username) === username, {
-      nombre: role === 'CLIENTE' ? 'DEMO-CONTENCION' : `DEMO ${role}`, usuario: username,
-      contrasena: required(`K6_${role}_PASSWORD`), cedula: process.env[`DEMO_${role}_CEDULA`] || `99000000${index + 1}`,
-      rol: role.toLowerCase(),
-    }, `usuario:${username}`);
-    if ((users[role.toLowerCase()].rol ?? users[role.toLowerCase()].role) !== role.toLowerCase())
+  const existingUsers = list(await api('/users', token));
+  // Validar todo antes de mutar. Nunca promover cuentas con un rol diferente.
+  const plans = Object.entries(demoUsers).map(([key, demo], index) => {
+    const credentials = demoCredentials(key);
+    // K6_ADMIN_* permite autenticar con el administrador anterior al renombrarlo.
+    const username = key === 'ADMIN' ? demo.username : credentials.username;
+    const matches = existingUsers.filter((u) =>
+      [username, demo.previous].filter(Boolean).includes(u.usuario ?? u.username));
+    if (matches.length > 1) throw new Error(`Existen ambas cuentas demo para ${username}; resolver la duplicidad antes de sembrar`);
+    const existing = matches[0];
+    if (existing && (existing.rol ?? existing.role) !== demo.role)
       throw new Error(`El usuario ${username} existe con un rol distinto`);
+    return { key, demo, username, password: key === 'ADMIN' ? '12345678' : credentials.password,
+      existing, cedula: process.env[`DEMO_${key}_CEDULA`] || `99000000${index}` };
+  });
+  for (const { key, demo, username, password, existing, cedula } of plans) {
+    users[key.toLowerCase()] = existing
+      ? await api(`/users/${existing.id}`, token, 'PUT',
+        { nombre: demo.nombre, usuario: username, password, isActive: true })
+      : await api('/users', token, 'POST',
+        { nombre: demo.nombre, usuario: username, contrasena: password, cedula, rol: demo.role }, `demo:semilla:usuario:${username}`);
   }
   const typesPath = process.env.DEMO_TIPOS_PATH || '/comidas/tipos';
   const tipo = await ensure(typesPath, (x) => x.nombre === 'DEMO BANDEJA',
@@ -32,7 +44,7 @@ export async function sembrar() {
   const mesas = [];
   for (const numero of [9901, 9902]) mesas.push(await ensure('/mesas', (x) => Number(x.numero) === numero,
     { numero, capacidad: 4, zona: 'DEMO', estado: estado.id }, `mesa:${numero}`));
-  // El DTO actual no tiene nombre: alias DEMO-CONTENCION en el manifiesto y nombre del cliente.
+  // El DTO actual no tiene nombre: DEMO-CONTENCION es solo alias del manifiesto.
   const wallets = list(await api('/tiqueteras', token));
   let contencion = wallets.find((x) => (x.cliente_id ?? x.cliente?.id) === users.cliente.id && Number(x.saldoInicial) === 50);
   if (!contencion) contencion = await api('/tiqueteras', token, 'POST',

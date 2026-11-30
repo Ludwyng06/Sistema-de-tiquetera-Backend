@@ -1,12 +1,15 @@
 import { backoffMs, HttpClient } from './http-client';
 import { requestContext } from './context';
 import { MicroConfig } from './config';
+import { PooledHttpTransport } from './http-transport';
 
 describe('HttpClient retry policy', () => {
-  const originalFetch = global.fetch;
-  beforeEach(() => jest.useFakeTimers());
+  let send: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    send = jest.spyOn(PooledHttpTransport.prototype, 'fetch');
+  });
   afterEach(() => {
-    global.fetch = originalFetch;
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
@@ -20,7 +23,7 @@ describe('HttpClient retry policy', () => {
       .fn()
       .mockResolvedValueOnce(new Response('busy', { status: 503 }))
       .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }));
-    global.fetch = mock;
+    send.mockImplementation(mock);
     const promise = requestContext.run(
       {
         requestId: 'req-1',
@@ -38,9 +41,7 @@ describe('HttpClient retry policy', () => {
     expect(headers.get('idempotency-key')).toBe('key-1');
   });
   it('never retries POST merely because a key is supplied', async () => {
-    global.fetch = jest
-      .fn()
-      .mockResolvedValue(new Response('busy', { status: 503 }));
+    send.mockResolvedValue(new Response('busy', { status: 503 }));
     const response = await new HttpClient().requestRaw(
       'http://caja/api/pagos',
       {
@@ -49,11 +50,10 @@ describe('HttpClient retry policy', () => {
       },
     );
     expect(response.status).toBe(503);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
   it('retries POST only when idempotency is explicitly guaranteed', async () => {
-    global.fetch = jest
-      .fn()
+    send
       .mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce(new Response('{}'));
     const promise = new HttpClient().request('http://caja/api/pagos', {
@@ -63,20 +63,18 @@ describe('HttpClient retry policy', () => {
     });
     await jest.runAllTimersAsync();
     await expect(promise).resolves.toEqual({});
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(2);
   });
   it('does not retry client errors', async () => {
-    global.fetch = jest
-      .fn()
-      .mockResolvedValue(new Response('bad', { status: 409 }));
+    send.mockResolvedValue(new Response('bad', { status: 409 }));
     expect(
       (await new HttpClient().requestRaw('http://menu/api/smoke')).status,
     ).toBe(409);
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
   it('adds the configured internal token only for explicit internal requests', async () => {
     const mock = jest.fn().mockImplementation(async () => new Response('{}'));
-    global.fetch = mock;
+    send.mockImplementation(mock);
     const client = new HttpClient({
       internalToken: 'trusted-service-secret',
     } as MicroConfig);
@@ -103,12 +101,12 @@ describe('HttpClient retry policy', () => {
     ).toBeNull();
   });
   it('rejects internal requests without configured credentials before sending them', async () => {
-    global.fetch = jest.fn();
+    send.mockReset();
     await expect(
       new HttpClient().request('http://caja/api/internal/invariantes', {
         internal: true,
       }),
     ).rejects.toThrow('Missing configuration: INTERNAL_TOKEN');
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 });

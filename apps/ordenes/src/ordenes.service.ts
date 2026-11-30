@@ -5,16 +5,19 @@ import {
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
+  HttpException,
 } from '@nestjs/common';
-import { DataSource, In } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   IdempotencyKey,
   IdempotencyService,
   MetricsService,
   requestContext,
   requestId,
+  measurePhase,
 } from '@app/common';
-import { Counter } from 'prom-client';
+import { Counter, Gauge } from 'prom-client';
 import { randomUUID } from 'node:crypto';
 import {
   ClienteInput,
@@ -52,6 +55,17 @@ interface Wallet {
 
 @Injectable()
 export class OrdenesService implements OnModuleInit, OnModuleDestroy {
+  private readonly maxInflight = Number(process.env.ORDENES_MAX_INFLIGHT || 4);
+  private inflight = 0;
+  readonly admissionRejected: Counter;
+  readonly activeOrders: Gauge;
+  private readonly sagaManager = new AsyncLocalStorage<EntityManager>();
+  private get persistence(): Pick<
+    EntityManager,
+    'getRepository' | 'transaction'
+  > {
+    return this.sagaManager.getStore() ?? this.db;
+  }
   readonly sagas: Counter;
   readonly compensations: Counter;
   private timer: ReturnType<typeof setInterval>;
@@ -63,6 +77,16 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
     private readonly kitchen: KitchenService,
     metrics: MetricsService,
   ) {
+    this.admissionRejected = new Counter({
+      name: 'ordenes_admision_rechazos_total',
+      help: 'Orders rejected before side effects due to capacity',
+      registers: [metrics.registry],
+    });
+    this.activeOrders = new Gauge({
+      name: 'ordenes_activas',
+      help: 'Accepted order requests in progress',
+      registers: [metrics.registry],
+    });
     this.sagas = new Counter({
       name: 'saga_total',
       help: 'Terminal saga outcomes',
@@ -84,6 +108,35 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
     clearInterval(this.timer);
   }
   async create(input: OrdenInput, key?: string) {
+    if (this.inflight >= this.maxInflight) {
+      this.admissionRejected.inc();
+      throw new HttpException(
+        {
+          error: 'ORDENES_OCUPADAS',
+          message:
+            'Capacidad de órdenes ocupada; reintente con la misma Idempotency-Key',
+        },
+        429,
+      );
+    }
+    this.activeOrders.set(++this.inflight);
+    let retained = false;
+    const release = () => this.activeOrders.set(--this.inflight);
+    try {
+      return await this.createAccepted(input, key, (work) => {
+        retained = true;
+        // A bounded HTTP wait must not free capacity while the saga still runs.
+        void work.finally(release).catch(() => undefined);
+      });
+    } finally {
+      if (!retained) release();
+    }
+  }
+  private async createAccepted(
+    input: OrdenInput,
+    key?: string,
+    retain?: (work: Promise<unknown>) => void,
+  ) {
     if (key) {
       const previous = await this.db
         .getRepository(IdempotencyKey)
@@ -95,12 +148,13 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
         )
           return previous.response;
         const id = stored.id;
-        await this.run(id);
-        return this.creationResponse(id, key);
+        return this.completeCreation(id, key, retain);
       }
     }
     const id = randomUUID();
-    const prepared = await this.prepare(input, id);
+    const prepared = await measurePhase('saga_prepare', () =>
+      this.prepare(input, id),
+    );
     const stored = await this.keys.execute<{ id: string }>(
       `orden:${key || id}`,
       async (manager) => {
@@ -125,8 +179,30 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
         return { id };
       },
     );
-    await this.run(stored.id);
-    return this.creationResponse(stored.id, key);
+    return this.completeCreation(stored.id, key, retain);
+  }
+  private async completeCreation(
+    id: string,
+    key?: string,
+    retain?: (work: Promise<unknown>) => void,
+  ) {
+    // The order and its idempotency key are already committed. Slow sagas can
+    // answer with their durable PENDIENTE state before the proxy deadline;
+    // they keep their admission slot, and recovery uses the same advisory lock.
+    const work = measurePhase('saga_run', () => this.run(id));
+    let timer: ReturnType<typeof setTimeout>;
+    try {
+      const completed = await Promise.race([
+        work.then(() => true),
+        new Promise<false>((resolve) => {
+          timer = setTimeout(() => resolve(false), 900);
+        }),
+      ]);
+      if (!completed) retain?.(work);
+    } finally {
+      clearTimeout(timer);
+    }
+    return this.creationResponse(id, key);
   }
   private async creationResponse(id: string, key?: string) {
     const response = await this.findOne(id);
@@ -156,9 +232,11 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
       porcentaje_bandeja: number;
       porcentaje_sopa: number;
     }>('config-precios-comidas');
-    const mesaData = await this.clients.menu<Record<string, unknown>>(
-      `mesas/${encodeURIComponent(input.mesaid)}`,
-    );
+    // Public mesa detail expands its orders. Preparation needs only metadata;
+    // do not read an ever-growing order history for every new order.
+    const mesas = await this.clients.menu<Record<string, unknown>[]>('mesas');
+    const mesaData = mesas.find((mesa) => mesa.id === input.mesaid);
+    if (!mesaData) throw new BadRequestException('Mesa no encontrada');
     const mesa = {
       id: mesaData.id,
       numero: mesaData.numero,
@@ -278,7 +356,7 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
     name: string,
     action: () => Promise<Record<string, unknown>>,
   ) {
-    const repo = this.db.getRepository(SagaPaso);
+    const repo = this.persistence.getRepository(SagaPaso);
     let step = await repo.findOneBy({ orden_id: order.id, paso: name });
     if (step?.estado === 'COMPLETADO') return step.respuesta;
     if (
@@ -317,7 +395,7 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
   }
   async run(id: string, cancel = false) {
     const runner = this.db.createQueryRunner();
-    await runner.connect();
+    await measurePhase('saga_connection', () => runner.connect());
     let locked = false;
     try {
       const rows = await runner.query(
@@ -330,20 +408,29 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
           throw new ConflictException('Saga en proceso; reintente cancelar');
         return;
       }
-      const order = await this.db.getRepository(Orden).findOneBy({ id });
-      if (!order) throw new NotFoundException('Orden no encontrada');
-      if (cancel && order.estadoSaga !== 'CANCELADA') {
-        order.cancelRequested = true;
-        await this.db.getRepository(Orden).save(order);
-      }
-      await requestContext.run({ requestId: order.requestId }, async () => {
-        if (order.estadoSaga === 'PENDIENTE') await this.advance(order);
-        if (order.cancelRequested && order.estadoSaga !== 'CANCELADA') {
-          order.estadoSaga = 'CANCELANDO';
-          await this.db.getRepository(Orden).save(order);
+      // Reuse the connection that owns the session advisory lock. Reserving a
+      // second pool connection here deadlocks when all saga sessions are busy.
+      await this.sagaManager.run(runner.manager, async () => {
+        const order = await this.persistence
+          .getRepository(Orden)
+          .findOneBy({ id });
+        if (!order) throw new NotFoundException('Orden no encontrada');
+        if (cancel && order.estadoSaga !== 'CANCELADA') {
+          order.cancelRequested = true;
+          await this.persistence.getRepository(Orden).save(order);
         }
-        if (['COMPENSANDO', 'CANCELANDO'].includes(order.estadoSaga))
-          await this.compensate(order);
+        await requestContext.run(
+          { ...requestContext.getStore(), requestId: order.requestId },
+          async () => {
+            if (order.estadoSaga === 'PENDIENTE') await this.advance(order);
+            if (order.cancelRequested && order.estadoSaga !== 'CANCELADA') {
+              order.estadoSaga = 'CANCELANDO';
+              await this.persistence.getRepository(Orden).save(order);
+            }
+            if (['COMPENSANDO', 'CANCELANDO'].includes(order.estadoSaga))
+              await this.compensate(order);
+          },
+        );
       });
     } finally {
       try {
@@ -360,62 +447,67 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
   private async advance(order: Orden) {
     try {
       for (const consumo of order.datos.consumos) {
-        await this.step(order, `consumo:${consumo.tiqueteraId}`, () =>
-          this.clients.consume(
-            consumo.tiqueteraId,
-            consumo.tickets,
-            order.id,
-            consumo.key,
+        await measurePhase('saga_consumir', () =>
+          this.step(order, `consumo:${consumo.tiqueteraId}`, () =>
+            this.clients.consume(
+              consumo.tiqueteraId,
+              consumo.tickets,
+              order.id,
+              consumo.key,
+            ),
           ),
         );
       }
-      const payment = await this.step(order, 'pago', () =>
-        this.clients.caja<Record<string, unknown>>(
-          'pagos',
-          {
-            ordenId: order.id,
-            metodo: order.datos.metodo,
-            monto: order.totalCentavos / 100,
-            montoRecibido: order.datos.montoRecibido,
-          },
-          `orden:${order.id}:pago`,
+      const payment = await measurePhase('saga_pagar', () =>
+        this.step(order, 'pago', () =>
+          this.clients.caja<Record<string, unknown>>(
+            'pagos',
+            {
+              ordenId: order.id,
+              metodo: order.datos.metodo,
+              monto: order.totalCentavos / 100,
+              montoRecibido: order.datos.montoRecibido,
+            },
+            `orden:${order.id}:pago`,
+          ),
         ),
       );
       if (!payment?.pagoId) throw new Error('Caja no devolvió pagoId');
       order.pagoId = String(payment.pagoId);
       order.estadoSaga = 'CONFIRMADA';
       // State + outbox are atomic. Publish only after the DB transaction commits.
-      await this.db.transaction(async (manager) => {
-        await manager.save(Orden, order);
-        await manager.insert(SagaPaso, {
-          orden_id: order.id,
-          paso: 'CONFIRMADA',
-          estado: 'COMPLETADO',
-          intento: 1,
-          error: null,
-          respuesta: { pagoId: order.pagoId },
-          at: new Date(),
-        });
-        await manager.insert(Outbox, {
-          id: order.id,
-          routingKey: 'orden.confirmada',
-          payload: { id: order.id, ordenId: order.id, ...this.view(order) },
-          requestId: order.requestId,
-          enviado: false,
-        });
-      });
+      await measurePhase('saga_outbox', () =>
+        this.persistence.transaction(async (manager) => {
+          await manager.save(Orden, order);
+          await manager.insert(SagaPaso, {
+            orden_id: order.id,
+            paso: 'CONFIRMADA',
+            estado: 'COMPLETADO',
+            intento: 1,
+            error: null,
+            respuesta: { pagoId: order.pagoId },
+            at: new Date(),
+          });
+          await manager.insert(Outbox, {
+            id: order.id,
+            routingKey: 'orden.confirmada',
+            payload: { id: order.id, ordenId: order.id, ...this.view(order) },
+            requestId: order.requestId,
+            enviado: false,
+          });
+        }),
+      );
       this.sagas.inc({ resultado: 'confirmada' });
-      void this.kitchen.tick();
     } catch (error) {
       if (!(error instanceof DefinitiveFailure)) throw error;
       order.estadoSaga = 'COMPENSANDO';
-      await this.db.getRepository(Orden).save(order);
+      await this.persistence.getRepository(Orden).save(order);
       await this.compensate(order);
     }
   }
   private async compensate(order: Orden) {
     const cancel = order.estadoSaga === 'CANCELANDO' || order.cancelRequested;
-    const paid = await this.db
+    const paid = await this.persistence
       .getRepository(SagaPaso)
       .findOneBy({ orden_id: order.id, paso: 'pago', estado: 'COMPLETADO' });
     if (paid) {
@@ -429,7 +521,7 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
       );
     }
     for (const consumo of [...order.datos.consumos].reverse()) {
-      const done = await this.db.getRepository(SagaPaso).findOneBy({
+      const done = await this.persistence.getRepository(SagaPaso).findOneBy({
         orden_id: order.id,
         paso: `consumo:${consumo.tiqueteraId}`,
         estado: 'COMPLETADO',
@@ -447,7 +539,7 @@ export class OrdenesService implements OnModuleInit, OnModuleDestroy {
     }
     order.estadoSaga = cancel ? 'CANCELADA' : 'COMPENSADA';
     order.cancelRequested = false;
-    await this.db.transaction(async (manager) => {
+    await this.persistence.transaction(async (manager) => {
       await manager.save(Orden, order);
       await manager.insert(SagaPaso, {
         orden_id: order.id,

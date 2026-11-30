@@ -9,6 +9,18 @@ export const results = new URL('./resultados/', import.meta.url);
 export const base = (process.env.K6_BASE_URL || 'http://localhost:3000/api').replace(/\/$/, '');
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const key = (prefix) => `${prefix}:${randomUUID()}`;
+// Valores públicos exclusivos del kit demo; no son defaults del servidor.
+export const demoUsers = {
+  ADMIN: { username: 'isa', nombre: 'Isa', role: 'admin', previous: 'admin_demo' },
+  CAJERO: { username: 'yenser', nombre: 'Yenser', role: 'cajero', previous: 'demo_cajero' },
+  MESERO: { username: 'pepe', nombre: 'Pepe', role: 'mesero', previous: 'demo_mesero' },
+  CLIENTE: { username: 'kaiser', nombre: 'Kaiser', role: 'cliente', previous: 'demo_cliente' },
+  LUIS: { username: 'luis', nombre: 'Luis', role: 'mesero' },
+};
+export const demoCredentials = (role) => ({
+  username: process.env[`K6_${role}_USERNAME`] || demoUsers[role].username,
+  password: process.env[`K6_${role}_PASSWORD`] || '12345678',
+});
 export const required = (name) => {
   if (!process.env[name]) throw new Error(`Falta variable ${name}`);
   return process.env[name];
@@ -43,7 +55,7 @@ export function expect(result, statuses, label) {
 export async function login(role = 'ADMIN') {
   if (process.env[`DEMO_${role}_TOKEN`]) return process.env[`DEMO_${role}_TOKEN`];
   const data = expect(await request('/auth/login', { method: 'POST', body: {
-    username: required(`K6_${role}_USERNAME`), password: required(`K6_${role}_PASSWORD`),
+    ...demoCredentials(role),
   } }), [200, 201], `Login ${role}`);
   if (!data?.access_token) throw new Error(`Login ${role}: falta access_token`);
   return data.access_token;

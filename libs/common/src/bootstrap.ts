@@ -8,6 +8,12 @@ export async function bootstrapMicroservice(module: Type<unknown>) {
   const app = await NestFactory.create(module, { bufferLogs: true });
   const config = app.get<MicroConfig>(MICRO_CONFIG);
   app.useLogger(app.get(JsonLogger));
+  // Registered before Nest initializes its body parser and route middleware.
+  app.use((req, _res, next) => {
+    if (req.headers['x-phase-timing'] === '1')
+      req.phaseIngressAt = performance.now();
+    next();
+  });
   app.use(helmet());
   app.setGlobalPrefix('api', {
     exclude: [

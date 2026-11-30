@@ -142,6 +142,91 @@ describe('Caja durable log', () => {
       }),
     ).rejects.toThrow('SEQ_FALTANTE');
   });
+  it('compares the verified anchor and new suffix, and fully resyncs a replaced peer', async () => {
+    const { service, rows, http, lease } = fixture();
+    const entry = (seq: number): CajaLog => ({
+      seq,
+      epoch: 3,
+      operacion: { tipo: 'cierre', key: `k${seq}`, response: { seq } },
+    });
+    rows(CajaLog).push(entry(1), entry(2), entry(3));
+    let remote = [entry(1), entry(2), entry(3)];
+    http.request.mockImplementation(
+      async (url: string, options?: { body?: CajaLog }) => {
+        if (url.endsWith('/replicar')) {
+          const next = options?.body;
+          if (!next || next.seq !== (remote[remote.length - 1]?.seq ?? 0) + 1)
+            throw new Error('SEQ_FALTANTE');
+          remote.push(next);
+          return { seq: next.seq } as any;
+        }
+        const since = Number(new URL(url).searchParams.get('desde'));
+        return remote.filter((row) => row.seq > since) as any;
+      },
+    );
+    await service.synchronizePeer();
+    http.request.mockClear();
+    rows(CajaLog).push(entry(4));
+    await service.synchronizePeer();
+    expect(http.request).toHaveBeenNthCalledWith(
+      1,
+      'http://peer/api/internal/log?desde=2',
+      expect.any(Object),
+    );
+    expect(http.request).toHaveBeenNthCalledWith(
+      2,
+      'http://peer/api/internal/replicar',
+      expect.objectContaining({ body: expect.objectContaining({ seq: 4 }) }),
+    );
+    expect(http.request).toHaveBeenCalledTimes(2);
+    expect(remote.map((row) => row.seq)).toEqual([1, 2, 3, 4]);
+    expect(lease.stepDown).not.toHaveBeenCalled();
+    remote = [];
+    http.request.mockClear();
+    await service.synchronizePeer();
+    expect(http.request).toHaveBeenNthCalledWith(
+      1,
+      'http://peer/api/internal/log?desde=3',
+      expect.any(Object),
+    );
+    expect(http.request).toHaveBeenNthCalledWith(
+      2,
+      'http://peer/api/internal/log?desde=0',
+      expect.any(Object),
+    );
+    for (const seq of [1, 2, 3, 4])
+      expect(http.request).toHaveBeenNthCalledWith(
+        seq + 2,
+        'http://peer/api/internal/replicar',
+        expect.objectContaining({ body: expect.objectContaining({ seq }) }),
+      );
+    expect(http.request).toHaveBeenCalledTimes(6);
+    expect(remote.map((row) => row.seq)).toEqual([1, 2, 3, 4]);
+    expect(lease.stepDown).not.toHaveBeenCalled();
+    expect((await service.degraded.get()).values[0].value).toBe(0);
+  });
+  it('steps down if the previously verified replication anchor diverges', async () => {
+    const { service, rows, http, lease } = fixture();
+    const entries: CajaLog[] = [1, 2, 3].map((seq) => ({
+      seq,
+      epoch: 3,
+      operacion: { tipo: 'cierre', key: `k${seq}`, response: {} },
+    }));
+    rows(CajaLog).push(...entries);
+    http.request.mockResolvedValue(entries as any);
+    await service.synchronizePeer();
+    http.request.mockResolvedValue([
+      {
+        ...entries[2],
+        operacion: { ...entries[2].operacion, key: 'divergent' },
+      },
+    ] as any);
+    await service.synchronizePeer();
+    expect(lease.stepDown).toHaveBeenCalledWith(
+      'replicacion: fingerprint divergente con el peer',
+    );
+    expect((await service.degraded.get()).values[0].value).toBe(1);
+  });
   it('accepts a committed payment in degraded mode when peer replication is unavailable', async () => {
     const { service, http, rows } = fixture();
     http.requestRaw.mockRejectedValue(new Error('Peer unavailable'));
