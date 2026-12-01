@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   MessageEvent,
   Post,
   Req,
@@ -15,6 +16,7 @@ import { EventsService } from './events.service';
 import { OpsService } from './ops.service';
 import { OpsGuard } from './ops.guard';
 import { ChaosDto, ChaosService } from './chaos.service';
+import { ContentionDto } from './contention-experiment';
 
 @Controller('ops')
 @UseGuards(OpsGuard)
@@ -35,6 +37,14 @@ export class OpsController {
     @Headers('x-chaos-token') token: string,
   ) {
     return this.chaos.execute(body, token);
+  }
+  @Post('experimentos/contencion')
+  @HttpCode(200)
+  contention(
+    @Body() body: ContentionDto,
+    @Headers('x-chaos-token') token: string,
+  ) {
+    return this.ops.runContention(body, token);
   }
   @Sse('events') stream(
     @Req() req: Request & { tokenExpiresAt: number },

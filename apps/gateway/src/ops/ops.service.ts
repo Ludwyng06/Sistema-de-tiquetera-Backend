@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
@@ -11,16 +12,22 @@ import {
   MetaService,
   MICRO_CONFIG,
   MicroConfig,
+  sleep,
 } from '@app/common';
 import { EventsService } from './events.service';
 import { Upstream, UpstreamsService } from '../proxy/upstreams.service';
 import { ProxyService } from '../proxy/proxy.service';
+import { JwtService } from '@nestjs/jwt';
+import { UsersService } from '../users/users.service';
+import { ContentionDto, ContentionExperiment } from './contention-experiment';
 
 @Injectable()
 export class OpsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(OpsService.name);
   private rabbit = { healthy: false, colaCocina: 0 };
   private queueBusy = false;
   private queueTimer?: ReturnType<typeof setInterval>;
+  private readonly contention: ContentionExperiment;
   constructor(
     private readonly upstreams: UpstreamsService,
     private readonly proxy: ProxyService,
@@ -29,7 +36,20 @@ export class OpsService implements OnModuleInit, OnModuleDestroy {
     private readonly meta: MetaService,
     @Inject(HEALTH_CHECKS) private readonly checks: HealthCheck[],
     @Inject(MICRO_CONFIG) private readonly config: MicroConfig,
-  ) {}
+    users: UsersService,
+    jwt: JwtService,
+  ) {
+    this.contention = new ContentionExperiment(
+      upstreams,
+      http,
+      users,
+      jwt,
+      () => this.experimentInvariants(),
+    );
+  }
+  runContention(body: ContentionDto, token: string) {
+    return this.contention.execute(body, token);
+  }
   async onModuleInit() {
     await this.pollQueue();
     this.queueTimer = setInterval(() => void this.pollQueue(), 1000);
@@ -151,23 +171,102 @@ export class OpsService implements OnModuleInit, OnModuleDestroy {
   private async invariant(
     node: Upstream | undefined,
     requestId?: string,
+    timeoutMs = 2000,
   ): Promise<Record<string, unknown>> {
     if (!node) return {};
     const headers: Record<string, string> = {};
     if (requestId) headers['x-request-id'] = requestId;
-    const options = { retries: 0, timeoutMs: 2000, headers, internal: true };
+    const options = { retries: 0, timeoutMs, headers, internal: true };
     try {
       const response = await this.http.requestRaw(
         `${node.url}/api/internal/invariantes`,
         options,
       );
-      if (!response.ok) return {};
+      if (!response.ok) {
+        if (node.service === 'caja')
+          this.logger.warn({
+            message: 'Caja invariant unavailable',
+            nodeId: node.nodeId,
+            status: response.status,
+          });
+        return {};
+      }
       return await response.json();
-    } catch {
+    } catch (error) {
+      if (node.service === 'caja')
+        this.logger.warn({
+          message: 'Caja invariant unavailable',
+          nodeId: node.nodeId,
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
       return {};
     }
   }
-  async invariants(requestId?: string) {
+  private async paymentInvariant(requestId?: string, retry = false) {
+    // Caja's invariant also reads its peer with a 2 s timeout. An outer 2 s
+    // deadline can expire before caja returns its valid local payment count.
+    for (let attempt = 0; attempt < (retry ? 3 : 1); attempt++) {
+      if (retry && (attempt > 0 || !this.upstreams.leader.leader?.healthy))
+        await this.upstreams.pollLeader();
+      const leader = this.upstreams.leader.leader;
+      const epoch = leader?.epoch;
+      if (leader?.healthy && leader.role === 'leader') {
+        const result = await this.invariant(leader, requestId, 4000);
+        // A 400 ms background discovery probe can transiently clear the leader
+        // while this slower ledger query runs. Verify the responder directly
+        // instead of discarding a valid count merely because that probe missed.
+        let stillLeader = false;
+        try {
+          const response = await this.http.requestRaw(`${leader.url}/meta`, {
+            retries: 0,
+            timeoutMs: 1500,
+          });
+          const meta = response.ok ? await response.json() : {};
+          stillLeader =
+            meta.service === 'caja' &&
+            meta.nodeId === leader.nodeId &&
+            meta.role === 'leader' &&
+            meta.epoch === epoch;
+        } catch {
+          // The bounded outer retry will rediscover the leader.
+        }
+        const current = this.upstreams.leader.leader;
+        if (
+          stillLeader &&
+          (!current || current === leader) &&
+          Number.isSafeInteger(result.pagosDuplicados) &&
+          (result.pagosDuplicados as number) >= 0
+        )
+          return result;
+      }
+      if (retry && attempt < 2) await sleep(250);
+    }
+    return {};
+  }
+  async experimentInvariants(): Promise<{
+    ok: boolean | null;
+    detalle?: string;
+  }> {
+    const result = await this.invariants(undefined, true);
+    const counters = [
+      result.tiqueterasNegativas,
+      result.pagosDuplicados,
+      result.ordenesSinPago,
+      result.sagasColgadas,
+    ];
+    // A confirmed violation is still a failure even if another service is unknown.
+    if (counters.some((value) => typeof value === 'number' && value > 0))
+      return { ok: false, detalle: JSON.stringify(result) };
+    if (result.pagosDuplicados === 'desconocido')
+      return { ok: null, detalle: 'caja no disponible' };
+    if (counters.includes('desconocido'))
+      return {
+        ok: null,
+        detalle: 'No se pudieron consultar todas las invariantes',
+      };
+    return { ok: true };
+  }
+  async invariants(requestId?: string, retryCaja = false) {
     const tiqueteras = this.upstreams.nodes.find(
       (node) => node.service === 'tiqueteras' && node.healthy,
     );
@@ -176,7 +275,7 @@ export class OpsService implements OnModuleInit, OnModuleDestroy {
     );
     const [tickets, payments, orders] = await Promise.all([
       this.invariant(tiqueteras, requestId),
-      this.invariant(this.upstreams.leader.leader, requestId),
+      this.paymentInvariant(requestId, retryCaja),
       this.invariant(ordenes, requestId),
     ]);
     const count = (record: Record<string, unknown>, key: string) =>

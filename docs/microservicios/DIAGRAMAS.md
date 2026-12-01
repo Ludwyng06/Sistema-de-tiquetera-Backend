@@ -1,5 +1,7 @@
 # Diagramas de arquitectura
 
+Vistas para la sustentación: [modelo C4 de contexto, contenedores y componentes](C4.md).
+
 Diagramas lógicos del despliegue definido en `docker-compose.micro.yml`. Cada contenedor de aplicación es una instancia; todas las dependencias de infraestructura son únicas en este Compose.
 
 ## Componentes y comunicaciones

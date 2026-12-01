@@ -7,6 +7,7 @@ import {
   LoggerService,
   NestInterceptor,
 } from '@nestjs/common';
+import { SSE_METADATA } from '@nestjs/common/constants';
 import { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 
@@ -46,7 +47,16 @@ export class CorrelationInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler) {
     const http = context.switchToHttp();
     const req = http.getRequest<Request>();
-    const id = ensureRequestId(req, http.getResponse());
+    const res = http.getResponse<Response>();
+    // Nest flushes SSE headers before subscribing to the interceptor chain.
+    // Middleware already assigned the correlation header; only reuse it here.
+    const sentSseHeaders =
+      Reflect.getMetadata(SSE_METADATA, context.getHandler()) &&
+      res.headersSent;
+    const id = sentSseHeaders
+      ? (req.header('x-request-id') ?? requestId() ?? randomUUID())
+      : ensureRequestId(req, res);
+    if (sentSseHeaders) req.headers['x-request-id'] = id;
     return new Observable((subscriber) =>
       requestContext.run(
         {

@@ -1,15 +1,14 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Inject,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { MICRO_CONFIG, MicroConfig } from '@app/common';
-import { timingSafeEqual } from 'node:crypto';
 import { request } from 'node:http';
 import { IsIn, IsString } from 'class-validator';
 import { EventsService } from './events.service';
+import { requireChaosToken } from './chaos-token';
 
 export const CHAOS_TARGETS = Object.freeze([
   'gateway',
@@ -45,16 +44,7 @@ export class ChaosService {
     @Inject(MICRO_CONFIG) private readonly config: MicroConfig,
   ) {}
   async execute(body: ChaosDto, suppliedToken: string) {
-    const expected = Buffer.from(process.env.CHAOS_TOKEN ?? '');
-    const actual = Buffer.from(
-      typeof suppliedToken === 'string' ? suppliedToken : '',
-    );
-    if (
-      !expected.length ||
-      actual.length !== expected.length ||
-      !timingSafeEqual(actual, expected)
-    )
-      throw new ForbiddenException('CHAOS_TOKEN inválido');
+    requireChaosToken(suppliedToken);
     validateChaos(body.action, body.target);
     await new Promise<void>((resolve, reject) => {
       const suffix = body.action === 'stop' ? '?t=1' : '';

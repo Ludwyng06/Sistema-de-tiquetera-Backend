@@ -1,0 +1,13 @@
+C4Context
+    %%{init: {"c4": {"c4ShapeMargin": 70, "width": 260}}}%%
+    title Nivel 1 - Contexto de Tiquetera
+    Person(admin, "Admin", "Administra usuarios, catálogo y operaciones")
+    Person(cajero, "Cajero", "Gestiona cobros y tiqueteras")
+    Person(mesero, "Mesero", "Gestiona mesas y órdenes")
+    Person(cliente, "Cliente", "Consulta sus órdenes y tiqueteras")
+    System(tiquetera, "Sistema Tiquetera", "Gestión del restaurante: menú, órdenes, cocina, tiqueteras y caja")
+    Rel(admin, tiquetera, "Administra y supervisa")
+    Rel(cajero, tiquetera, "Registra operaciones de caja")
+    Rel(mesero, tiquetera, "Registra y consulta órdenes")
+    Rel(cliente, tiquetera, "Consulta información propia")
+    UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")

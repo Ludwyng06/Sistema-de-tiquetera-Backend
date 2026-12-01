@@ -60,6 +60,8 @@ Las guías extensas conservan propuestas históricas; los comandos operativos ac
 
 ## Demostración de microservicios
 
+Modelo para la sustentación: [C4 — contexto, contenedores y componentes](docs/microservicios/C4.md).
+
 Este Compose levanta gateway, menú (2 réplicas), órdenes y worker de cocina, tiqueteras (3 réplicas), caja (2 nodos), PostgreSQL, Redis, RabbitMQ, Prometheus y Grafana. Es un entorno local de demostración, no un despliegue de producción ni una configuración de alta disponibilidad: todo corre en una máquina y PostgreSQL es una instancia única. Requisitos: Docker Engine con Compose v2 reciente (`up --wait`), espacio para las imágenes y volúmenes, y Node.js 22 para los scripts de la demo. Instala k6 aparte para las pruebas de carga. El control de caos desde el gateway necesita acceso al socket Docker que monta el Compose.
 
 Desde esta carpeta, prepara configuración local:

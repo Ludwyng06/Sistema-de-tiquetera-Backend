@@ -1,0 +1,4 @@
+{
+  "args": ["--window-size=3200,2400"],
+  "defaultViewport": { "width": 3200, "height": 2400 }
+}

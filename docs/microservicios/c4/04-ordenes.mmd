@@ -1,0 +1,36 @@
+C4Component
+    %%{init: {"c4": {"c4ShapeMargin": 110, "width": 300}}}%%
+    title Nivel 3 - Órdenes: saga y entrega a cocina
+    Container(gw, "Gateway", "NestJS", "Entrada autenticada")
+    Container(dom, "Menú / Tiqueteras / Caja / Gateway Auth", "NestJS", "Consultas y operaciones remotas")
+    Container_Boundary(api, "ordenes - COCINA_CONSUMER_ENABLED=false") {
+        Component(ctrl, "OrdenesController", "NestJS controller", "Recibe la creación de órdenes con clave idempotente")
+        Component(adm, "OrdenesService: create", "Admisión / backpressure", "Máximo ORDENES_MAX_INFLIGHT; 429 ORDENES_OCUPADAS antes de efectos")
+        Component(saga, "OrdenesService", "Orquestador de saga", "Pasos persistidos; reintentos/recuperación; compensación de consumo")
+        Component(client, "DomainClient", "Cliente HTTP interno", "Catálogo, usuario, tickets y pago al líder")
+        Component(outbox, "Outbox", "Entidad TypeORM", "Evento orden.confirmada guardado al confirmar la orden")
+    }
+    Container_Boundary(wk, "ordenes-cocina - COCINA_CONSUMER_ENABLED=true") {
+        Component(pub, "KitchenService: tick / flush", "Publisher periódico", "SELECT FOR UPDATE SKIP LOCKED; confirmación del broker; marca enviado")
+        Component(consumer, "KitchenService: consume", "Consumidor", "Prefetch 10; inserción idempotente por ID; ack tras persistir")
+    }
+    ContainerDb(db, "db_ordenes", "PostgreSQL", "Orden, SagaPaso, Outbox, CocinaPedido y claves idempotentes")
+    ContainerQueue(mq, "RabbitMQ", "Exchange tiquetera.events", "Routing key orden.confirmada; cola cocina.pedidos")
+    Rel(gw, ctrl, "Crea orden", "HTTP/JSON")
+    Rel(ctrl, adm, "Invoca create")
+    Rel(adm, saga, "Admite si hay capacidad; conserva cupo mientras corre")
+    Rel(saga, client, "Ejecuta pasos / compensación")
+    Rel(client, dom, "Lee catálogo/usuario; consume/devuelve; paga", "HTTP/JSON interno")
+    Rel(saga, db, "Persiste estado y pasos; recupera pendientes", "SQL / TCP")
+    Rel(saga, outbox, "Confirma orden + inserta evento en una transacción")
+    Rel(outbox, db, "Persiste evento durable", "SQL / TCP")
+    Rel(pub, db, "Reclama lote con SKIP LOCKED; actualiza enviado", "SQL / TCP")
+    Rel(pub, mq, "Publica evento con confirmación", "AMQP")
+    Rel(mq, consumer, "Entrega cocina.pedidos; ack / requeue", "AMQP")
+    Rel(consumer, db, "INSERT ON CONFLICT DO NOTHING", "SQL / TCP")
+    UpdateRelStyle(ctrl, adm, $offsetY="-35")
+    UpdateRelStyle(adm, saga, $offsetY="-35")
+    UpdateRelStyle(pub, db, $offsetX="-130", $offsetY="-70")
+    UpdateRelStyle(outbox, db, $offsetX="80", $offsetY="-40")
+    UpdateRelStyle(consumer, db, $offsetX="170", $offsetY="80")
+    UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
