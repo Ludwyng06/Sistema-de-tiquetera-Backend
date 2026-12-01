@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  Logger,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
@@ -60,6 +61,7 @@ export class LeaderDiscovery {
   leader?: Upstream;
   private lostAt?: number;
   private epoch?: number;
+  private lastEmitted?: { nodeId: string; epoch: number };
   constructor(
     private readonly changed: (node: Upstream, durationMs: number) => void,
   ) {}
@@ -98,13 +100,21 @@ export class LeaderDiscovery {
       return;
     }
     this.leader = candidate.node;
-    if (this.leader !== previous || candidate.meta.epoch !== this.epoch) {
+    if (
+      this.lastEmitted?.nodeId !== candidate.node.nodeId ||
+      this.lastEmitted?.epoch !== candidate.meta.epoch
+    ) {
       this.changed(
         this.leader,
         this.lostAt === undefined ? 0 : Math.max(0, now - this.lostAt),
       );
-      this.lostAt = undefined;
+      this.lastEmitted = {
+        nodeId: candidate.node.nodeId,
+        epoch: candidate.meta.epoch,
+      };
     }
+    // Reconfirmation closes a transient observation gap without an election.
+    this.lostAt = undefined;
     this.epoch = candidate.meta.epoch;
   }
   failed(node: Upstream, at = Date.now()) {
@@ -117,6 +127,14 @@ export class LeaderDiscovery {
 
 @Injectable()
 export class UpstreamsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(UpstreamsService.name);
+  // A separate keep-alive pool prevents 1000 business requests from queueing
+  // readiness probes behind their own traffic and exhausting the 800 ms budget.
+  private readonly healthHttp = new HttpClient();
+  private readonly healthFailures = new Map<
+    Upstream,
+    { count: number; firstAt: number }
+  >();
   readonly nodes: Upstream[] = [];
   readonly leader: LeaderDiscovery;
   readonly requests: Counter;
@@ -240,6 +258,7 @@ export class UpstreamsService implements OnModuleInit, OnModuleDestroy {
   }
   onModuleDestroy() {
     this.timers.forEach(clearInterval);
+    this.healthHttp.onModuleDestroy();
   }
   private health(node: Upstream, healthy: boolean, at = Date.now()) {
     if (node.healthy !== healthy)
@@ -260,13 +279,30 @@ export class UpstreamsService implements OnModuleInit, OnModuleDestroy {
         this.nodes.map(async (node) => {
           const startedAt = Date.now();
           try {
-            await this.http.request(`${node.url}/health/ready`, {
+            await this.healthHttp.request(`${node.url}/health/ready`, {
               retries: 0,
               timeoutMs: 800,
             });
+            this.healthFailures.delete(node);
             this.health(node, true);
-          } catch {
-            this.health(node, false, startedAt);
+          } catch (error) {
+            const failures = this.healthFailures.get(node) ?? {
+              count: 0,
+              firstAt: startedAt,
+            };
+            failures.count++;
+            this.healthFailures.set(node, failures);
+            if (failures.count <= 3)
+              this.logger.warn({
+                message: 'Readiness probe failed',
+                nodeId: node.nodeId,
+                elapsedMs: Date.now() - startedAt,
+                consecutiveFailures: failures.count,
+                threshold: 3,
+                errorMessage:
+                  error instanceof Error ? error.message : String(error),
+              });
+            if (failures.count >= 3) this.health(node, false, failures.firstAt);
           }
         }),
       );
